@@ -46,6 +46,14 @@ function load(file){
   assert.equal(meta.alternates.canonical,"/models/"+p.slug);
   assert.ok(!meta.title.includes("點數"));
  }
+ const sand = catalog.modelPageBySlug("magi-2-batch");
+ assert.equal(catalog.modelPricing(sand,[]),null);
+ for(locale of ["zh-Hant","zh-Hans","en","ja"]){
+  const html=renderToStaticMarkup(await page.default({params:Promise.resolve({slug:sand.slug})}));
+  assert.ok(html.includes("/business?kind=video&amp;tab=sand") && html.includes(sand.sourceUrl));
+  const schema=[...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m=>JSON.parse(m[1]));
+  assert.ok(schema.some(obj=>obj["@type"]==="FAQPage" && obj.mainEntity.length));
+ }
  // Every current release has a public guide and every guide's specs use the executable adapter.
  for(const id of ["kling-4.0","kling-4.0-flash","Dola-Seedream-5.5","SIRAYA-Seedance-2.5-flash","z-image-spicy","z-image-spicy-pro"])assert.ok(newPages.some(p=>p.id===id));
  console.log("PASS model release coverage, 21 three-language page renders, metadata, grants, business pricing and visible FAQ/schema parity");

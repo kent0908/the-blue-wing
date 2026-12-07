@@ -320,6 +320,7 @@ const { default: BusinessStudioNav } = load('components/business/BusinessStudioN
   '@/components/Icons': icons,
   '@/components/ModelLogo': function fixtureModelLogo() {},
   '@/lib/i18n/client': {useLocale:()=>navLocale},
+  '@/lib/i18n/sandBatch': load('lib/i18n/sandBatch.ts'),
   '@/lib/i18n/businessOperations': {businessOperationsCopy},
   '@/lib/i18n/businessWorkflows': {businessWorkflowsCopy},
   './BusinessStudio.module.css': new Proxy({}, { get: (_target, name) => String(name) }),
@@ -356,7 +357,7 @@ for (const locale of ['zh-Hant', 'zh-Hans', 'en', 'ja']) {
     assert.deepEqual(events, [['kind', kind]], 'Choosing a studio emits one navigation, avoiding duplicate router history entries');
     assert.equal(currentSearch, '', 'Choosing another modality clears the old model search');
   }
-  for (const [label, tab] of [[businessWorkflowsCopy(locale).nav,'workflows'],[businessOperationsCopy(locale).keys,'key'],[businessOperationsCopy(locale).work,'history'],[businessOperationsCopy(locale).assets,'assets'],[businessOperationsCopy(locale).usage,'usage'],[businessOperationsCopy(locale).models,'models']]) {
+  for (const [label, tab] of [[load('lib/i18n/sandBatch.ts').sandBatchCopy(locale).nav,'sand'],[businessWorkflowsCopy(locale).nav,'workflows'],[businessOperationsCopy(locale).keys,'key'],[businessOperationsCopy(locale).work,'history'],[businessOperationsCopy(locale).assets,'assets'],[businessOperationsCopy(locale).usage,'usage'],[businessOperationsCopy(locale).models,'models']]) {
     events.length = 0;
     buttonFor(tree, label).props.onClick();
     assert.deepEqual(events, [['tab', tab]], 'Utility controls open only their matching business view');

@@ -1,5 +1,12 @@
 /** Model release copy, shared by visible pages and answer schemas. */
 const rows: readonly (readonly [string, string, string])[] = [
+  ["商務工作室 · 自備 Sand AI 金鑰","Business studio · Your Sand AI key","ビジネススタジオ · Sand AI キー持ち込み"],
+  ["每行一個鏡頭，批次製作短片。","Turn each line of your shot list into a short clip.","ショットリストの各行から短い動画を一括生成。"],
+  ["連接 Sand AI 金鑰後，在商務工作室每行輸入一個鏡頭。每批最多 50 支，每支 5 秒、16:9、1080p。","Connect your Sand AI key and enter one shot per line. Submit up to 50 five-second 16:9 clips in 1080p per batch.","Sand AI キーを接続し、1行に1ショットを入力。1バッチ最大50本、各5秒、16:9、1080pです。"],
+  ["分鏡試稿與多版本文案","Storyboard drafts and alternate shot descriptions","絵コンテの試作とショット案の比較"],
+  ["需要立即交付的單一鏡頭","Shots needed immediately","即時納品が必要なショット"],
+  ["Sand AI 按實際派送項目計費。批次權限須由你的 Sand AI 組織開通。","Sand AI bills dispatched items. Your organization must have Batch API access.","Sand AI は処理に送られた項目ごとに課金します。組織の Batch API 利用権限が必要です。"],
+  ["規格與可選功能見各模型內頁。商務工作室按供應商帳號計費。","See each model for supported settings. Business studio usage is billed by the provider.","対応設定は各モデルのページをご覧ください。ビジネススタジオではプロバイダーが課金します。"],
   [
     "商務工作室 · 自備 SIRAYA 金鑰",
     "Business studio · Your SIRAYA key",

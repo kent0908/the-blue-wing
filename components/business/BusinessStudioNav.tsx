@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 import { IconImage, IconVideo, IconChat, IconHistory, IconWing, IconAssets, IconApps, IconCanvas } from "@/components/Icons";
+import { sandBatchCopy } from "@/lib/i18n/sandBatch";
 import { useLocale } from "@/lib/i18n/client";
 import { businessOperationsCopy } from "@/lib/i18n/businessOperations";
 import { businessWorkflowsCopy } from "@/lib/i18n/businessWorkflows";
@@ -60,6 +61,7 @@ export default function BusinessStudioNav({ copy, business, approved, keyConfigu
       {KINDS.map(item => <button key={item.kind} type="button" className={styles.kindButton} aria-pressed={tab === "create" && kind === item.kind} disabled={!approved} onClick={() => chooseKind(item.kind)}><item.icon className={styles.navIcon} /><span>{copy[item.title]}</span></button>)}
     </nav>
     <nav className={styles.utilityNav} aria-label={business.workspace}>
+        <button type="button" className={styles.utilityButton} disabled={!approved} aria-label={sandBatchCopy(locale).nav} aria-pressed={tab === "sand"} onClick={() => onTab("sand")}><IconVideo className={styles.navIcon} /><span className={styles.desktopLabel}>{sandBatchCopy(locale).nav}</span><span className={styles.mobileLabel}>Sand AI</span></button>
         <button type="button" className={styles.utilityButton} disabled={!approved} aria-label={workflows.nav} aria-pressed={tab === "workflows"} onClick={() => onTab("workflows")}><IconCanvas className={styles.navIcon} /><span className={styles.desktopLabel}>{workflows.nav}</span><span aria-hidden="true" className={styles.mobileLabel}>{copy.shortWorkflows}</span></button>
         <button type="button" className={styles.utilityButton} disabled={!approved} aria-pressed={tab === "assets"} onClick={() => onTab("assets")}><IconAssets className={styles.navIcon} /><span>{operations.assets}</span></button>
         <button type="button" className={styles.utilityButton} disabled={!approved} aria-pressed={tab === "history"} onClick={() => onTab("history")}><IconHistory className={styles.navIcon} /><span>{operations.work}</span></button>

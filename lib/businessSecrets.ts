@@ -31,17 +31,17 @@ export function isBusinessEncryptionReady(): boolean {
   }
 }
 
-function aad(userId: number, accountId: string, credentialId: string): Buffer {
-  return Buffer.from(`tbw:business:siraya:v1:${userId}:${accountId}:${credentialId}`, "utf8");
+function aad(userId: number, accountId: string, credentialId: string, provider: "siraya" | "sand"): Buffer {
+  return Buffer.from(`tbw:business:${provider}:v1:${userId}:${accountId}:${credentialId}`, "utf8");
 }
 
-export function encryptBusinessSecret(apiKey: string, userId: number, accountId: string, credentialId: string): SecretEnvelope {
+export function encryptBusinessSecret(apiKey: string, userId: number, accountId: string, credentialId: string, provider: "siraya" | "sand" = "siraya"): SecretEnvelope {
   const key = encryptionKey();
   const plaintext = Buffer.from(apiKey, "utf8");
   try {
     const iv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", key, iv);
-    cipher.setAAD(aad(userId, accountId, credentialId));
+    cipher.setAAD(aad(userId, accountId, credentialId, provider));
     const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
     return { v: 1, iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), ciphertext: ciphertext.toString("base64") };
   } finally {
@@ -50,7 +50,7 @@ export function encryptBusinessSecret(apiKey: string, userId: number, accountId:
   }
 }
 
-export function decryptBusinessSecret(value: unknown, userId: number, accountId: string, credentialId: string): string {
+export function decryptBusinessSecret(value: unknown, userId: number, accountId: string, credentialId: string, provider: "siraya" | "sand" = "siraya"): string {
   const key = encryptionKey();
   let plaintext: Buffer | undefined;
   try {
@@ -62,11 +62,12 @@ export function decryptBusinessSecret(value: unknown, userId: number, accountId:
     const tag = Buffer.from(envelope.tag, "base64");
     if (iv.length !== 12 || tag.length !== 16) throw new Error("invalid envelope");
     const decipher = createDecipheriv("aes-256-gcm", key, iv);
-    decipher.setAAD(aad(userId, accountId, credentialId));
+    decipher.setAAD(aad(userId, accountId, credentialId, provider));
     decipher.setAuthTag(tag);
     plaintext = Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, "base64")), decipher.final()]);
     const secret = plaintext.toString("utf8");
-    if (!/^sk-[A-Za-z0-9_-]{16,200}$/.test(secret)) throw new Error("invalid plaintext");
+    const pattern = provider === "sand" ? /^[!-~]{1,384}$/ : /^sk-[A-Za-z0-9_-]{16,200}$/;
+    if (!pattern.test(secret)) throw new Error("invalid plaintext");
     return secret;
   } catch {
     // Authentication failures never echo the envelope, ciphertext or decryption errors.

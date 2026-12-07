@@ -174,7 +174,7 @@
   .returnLink { display: flex; min-height: 40px; margin: 0; font-size: 12px; }
   .navSections, .utilityNav { gap: 0 2px; padding: 0; border: 0; }
   .navSections { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .utilityNav { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .utilityNav { grid-template-columns: repeat(auto-fit,minmax(44px,1fr)); }
   .mobileLabel { display: inline; }
   .desktopLabel { display: none; }
   .kindButton, .utilityButton { justify-content: center; text-align: center; padding: 5px 4px; gap: 5px; }
