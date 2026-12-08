@@ -68,7 +68,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
         return failure(422, "影片生成失敗", "generation_failed");
       }
       if (result.status === "completed" && result.url) {
-        const scene = await completeSceneRequest(request, result.url);
+        const scene = await completeSceneRequest(request,result.url,result.creditsSpent);
         return NextResponse.json({ requestId, status: "completed", scene: toPublicScene(scene), creditsSpent: request.credits_spent });
       }
       return pendingResponse(request);
@@ -150,11 +150,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       await failSceneRequest(request, "沒有取得生成結果");
       return failure(422, "沒有取得生成結果", "empty_generation");
     }
-    await setSceneRequestResult(request, { url, jobId, creditsSpent: result.creditsSpent ?? 0 });
+    await setSceneRequestResult(request,{url,jobId,creditsSpent:result.creditsSpent??null});
     if (url) {
       const scene = await completeSceneRequest(request, url);
-      return NextResponse.json({ requestId: request.id, status: "completed", scene: toPublicScene(scene), creditsSpent: result.creditsSpent ?? 0 }, { status: 201 });
+      return NextResponse.json({ requestId: request.id, status: "completed", scene: toPublicScene(scene), creditsSpent:result.creditsSpent??null,reservedCredits:result.reservedCredits??request.credits_quoted }, { status: 201 });
     }
-    return NextResponse.json({ requestId: request.id, status: "processing", creditsSpent: result.creditsSpent ?? 0 }, { status: 202 });
+    return NextResponse.json({ requestId: request.id, status: "processing", creditsSpent:result.creditsSpent??null,reservedCredits:result.reservedCredits??request.credits_quoted }, { status: 202 });
   } catch (error) { return errorResponse(error); }
 }

@@ -17,7 +17,7 @@ function client(){let unlock,inserted=[];return {release(){if(unlock){unlock();u
  }};}
 const sql={connect:async()=>client(),query:async(q,p)=>{assert.ok(q.startsWith('UPDATE credit_ledger SET ref='));const row=ledger.find(r=>r.id===p[1]&&r.user_id===p[2]);assert.ok(row);row.ref=p[0];return {rows:[]};}};
 const concurrency=load('lib/videoConcurrency.ts',{'./db':{sql}});
-const tx=load('lib/creditTransactions.ts',{'./db':{sql},'./videoConcurrency':concurrency,'./creditReplay':load('lib/creditReplay.ts'),'./billingContext':load('lib/billingContext.ts'),'./siraya':{SirayaApiError:ApiError},'./alerts':{alertGenerationFailure(){}},'./crm':{quoteCost:async()=>null,recordUsageEvent:async()=>{},markUsageRefunded:async()=>{}}});
+const tx=load('lib/creditTransactions.ts',{'./rateCard':{serverTariff:async id=>({id})},'./retailMeter':{},'./db':{sql},'./videoConcurrency':concurrency,'./creditReplay':load('lib/creditReplay.ts'),'./billingContext':load('lib/billingContext.ts'),'./siraya':{SirayaApiError:ApiError},'./alerts':{alertGenerationFailure(){}},'./crm':{quoteCost:async()=>null,recordUsageEvent:async()=>{},markUsageRefunded:async()=>{}}});
 (async()=>{
  const releases=[];let rejected=0;
  const submissions=Array.from({length:5},(_,i)=>tx.paidCall(7,100,'video','fixture',async()=>{providerCalls++;await new Promise(resolve=>releases.push(resolve));return {id:'video_'+i};}).catch(e=>{assert.equal(e.status,429);rejected++;return 'blocked';}));

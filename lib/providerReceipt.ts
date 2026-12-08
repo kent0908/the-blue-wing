@@ -21,7 +21,7 @@ export function extractProviderReceipt(value: unknown): ProviderReceipt | null {
 }
 
 /** Observe SSE billing metadata while preserving every byte and backpressure. */
-export function observeBillingStream(source: ReadableStream<Uint8Array>, save: (receipt: unknown) => Promise<void>, onEmpty?: () => Promise<void>) {
+export function observeBillingStream(source: ReadableStream<Uint8Array>, save: (receipt: unknown) => Promise<void>, onEmpty?: () => Promise<void>, onDelivered?:()=>Promise<void>) {
   const decoder = new TextDecoder();
   let pending = "";
   let discarding = false;
@@ -32,7 +32,7 @@ export function observeBillingStream(source: ReadableStream<Uint8Array>, save: (
       const body = JSON.parse(value.slice(5).trim());
       if (Array.isArray(body?.choices)) for (const choice of body.choices) {
         const text = choice?.delta?.content ?? choice?.message?.content ?? choice?.text;
-        if (typeof text === "string" && text.trim()) deliveredText = true;
+        if (!deliveredText && typeof text === "string" && text.trim()) {deliveredText=true;await onDelivered?.();}
       }
       if (extractProviderReceipt(body)) await save(body);
     } catch { /* Malformed/absent metadata must never interrupt paid output. */ }

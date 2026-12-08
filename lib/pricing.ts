@@ -1,3 +1,4 @@
+import { reserveRetailCredits, tariffFor, type RetailSpec,type Tariff } from "./retailMeter";
 import { canonicalBillingModel } from "./billingModel";
 import { creditCostFromRate } from "./creditFormula";
 import { videoProviderPrice, VIDEO_PROVIDER_TARIFFS } from "./videoProviderPrices";
@@ -158,11 +159,7 @@ export function formatUSD(n: number): string {
 
 /* ---- editable credit rate card (mirrors lib/rateCard.ts on the client) ---- */
 
-export interface RateCardEntry {
-  modelId: string;
-  modality: Modality;
-  credits: number;
-}
+export type RateCardEntry = {modelId:string; modality:Modality} & ({metered:true;retailTariff?:Tariff} | {metered?:false; credits:number});
 
 /**
  * Credits a generation will cost per the /api/rates card. Returns null when the
@@ -171,11 +168,12 @@ export interface RateCardEntry {
 export function creditsFromRateCard(
   rates: RateCardEntry[],
   modelId: string,
-  opts: { imageCount?: number; seconds?: number; maxTokens?: number; resolution?: string }
+  opts: RetailSpec
 ): number | null {
   const canonical = canonicalBillingModel(modelId).toLowerCase();
   const hit = rates.find((r) => r.modelId.toLowerCase() === canonical);
   if (!hit) return null;
+  if (hit.metered) {const tariff=hit.retailTariff??tariffFor(modelId);return tariff ? reserveRetailCredits(tariff,opts) : null;}
   return creditCostFromRate({ modality: hit.modality, credits: hit.credits, ...opts });
 }
 

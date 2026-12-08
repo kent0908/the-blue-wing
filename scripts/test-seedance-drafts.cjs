@@ -34,7 +34,7 @@ const sql=async(strings,...p)=>{
 const mocks={
  'next/server':{NextRequest,NextResponse},'@/lib/apiauth':{requireUser:async()=>({user:{id:7}})},
  '@/lib/companionGenerationAccess':{assertModelAccess(){}},'@/lib/db':{sql},
- '@/lib/creditTransactions':{paidCall:async(user,cost,kind,model,fn,usage)=>{assert.equal(user,7);assert.equal(kind,'video');assert.equal(model,'SIRAYA-Seedance-2.5');assert.deepEqual(usage,{units:8,resolution:'1080p'});charged+=cost;balance-=cost;try{return {result:await fn('charge_fixture'),chargeId:'charge_fixture'};}catch(e){balance+=cost;refunded++;throw e;}},refundCharge:async()=>{refunded++;balance+=1848;}},
+ '@/lib/creditTransactions':{settleRetailReceipt:async()=>({metered:true,credits:null,refunded:0}),paidCall:async(user,cost,kind,model,fn,usage)=>{assert.equal(user,7);assert.equal(kind,'video');assert.equal(model,'SIRAYA-Seedance-2.5');assert.deepEqual(usage,{retail:{seconds:8,resolution:'1080p',audio:row.generate_audio},units:8,resolution:'1080p'});charged+=cost;balance-=cost;try{return {result:await fn('charge_fixture'),chargeId:'charge_fixture'};}catch(e){balance+=cost;refunded++;throw e;}},refundCharge:async()=>{refunded++;balance+=1848;}},
  '@/lib/credits':{creditCost:async()=>1848,getBalance:async()=>balance},
  '@/lib/siraya':{SirayaApiError:ApiError,SirayaConfigError:ConfigError,createVideoFromDraft:async payload=>{calls.push(payload);if(providerError)throw providerError;return result;}},
  '@/lib/errors':{errorResponse:e=>NextResponse.json({error:{message:e.message}},{status:e.status??500})},

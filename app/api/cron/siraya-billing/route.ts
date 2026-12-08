@@ -1,3 +1,4 @@
+import { reconcileRetailUsage } from "@/lib/creditTransactions";
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { consoleConfig, BillingError } from "@/lib/sirayaConsole";
@@ -15,7 +16,8 @@ export async function GET(req: NextRequest) {
   try {
     // Seven overlapping days catch delayed provider postings. Older months remain manually reconcilable.
     const result=await syncSirayaBilling(billingCutoff(reportRange(7)),null);
-    return NextResponse.json({ok:true,...result});
+    const retailSettled=await reconcileRetailUsage(consoleConfig().accountId!);
+    return NextResponse.json({ok:true,...result,retailSettled});
   }catch(error){
     const e=error instanceof BillingError?error:new BillingError("storage_failed",503);
     return NextResponse.json({ok:false,error:{code:e.code}},{status:e.status});

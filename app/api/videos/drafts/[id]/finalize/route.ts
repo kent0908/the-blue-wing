@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/apiauth";
 import { assertModelAccess } from "@/lib/companionGenerationAccess";
 import { sql } from "@/lib/db";
-import { paidCall, refundCharge } from "@/lib/creditTransactions";
+import { paidCall, refundCharge, settleRetailReceipt } from "@/lib/creditTransactions";
 import { creditCost, getBalance } from "@/lib/credits";
 import { createVideoFromDraft, SirayaApiError, SirayaConfigError } from "@/lib/siraya";
 import { errorResponse } from "@/lib/errors";
@@ -64,7 +64,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       submission = await paidCall(user.id, cost, "video", SEEDANCE_DRAFT_MODEL, async chargeId => {
         await sql`update seedance_drafts set final_charge_id=${chargeId} where user_id=${user.id} and job_id=${id}`;
         return createVideoFromDraft(buildDraftFinalPayload(row.upstream_task_id!));
-      }, { units: row.seconds, resolution: "1080p" });
+      }, { retail:{seconds:row.seconds,resolution:"1080p",audio:row.generate_audio},units: row.seconds, resolution: "1080p" });
     } catch (err) {
       // Explicit input/quota rejection is retryable. Network/5xx/malformed outcomes
       // remain blocked for reconciliation: no automatic second paid submission.
@@ -91,6 +91,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       await recordGeneration(user.id, { kind: "video", model: SEEDANCE_DRAFT_MODEL, prompt: row.prompt, url, ref: json.id });
     }
     return NextResponse.json({ id: json.id, status: url ? "completed" : "processing", url,
-      creditsSpent: cost, creditsBalance: await getBalance(user.id), draftId: id });
+      reservedCredits:cost,creditsSpent:url?(await settleRetailReceipt(user.id,chargeId,json)).credits:null, creditsBalance: await getBalance(user.id), draftId: id });
   } catch (err) { return errorResponse(err); }
 }

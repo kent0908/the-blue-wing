@@ -18,7 +18,7 @@ export interface SceneRequest {
   job_id: string | null;
   output_url: string | null;
   scene_id: number | null;
-  credits_spent: number;
+  credits_spent: number|null;
   credits_quoted: number;
   seconds: number | null;
   resolution: string | null;
@@ -76,7 +76,7 @@ export async function claimSceneQuote(userId: number, characterId: number, quote
   } catch (error) { await c.query("rollback"); throw error; } finally { c.release(); }
 }
 
-export async function setSceneRequestResult(request: SceneRequest, data: { jobId?: string; url?: string; creditsSpent: number }) {
+export async function setSceneRequestResult(request: SceneRequest, data: { jobId?: string; url?: string; creditsSpent: number|null }) {
   await sql`update character_scene_requests set job_id = ${data.jobId ?? null},
     output_url = ${data.url ?? null}, credits_spent = ${data.creditsSpent},
     status = 'processing', updated_at = now()
@@ -90,7 +90,7 @@ export async function failSceneRequest(request: SceneRequest, message: string) {
 
 /** Only called with a server-observed provider result. Row lock makes repeat
  * polls idempotent, including two tabs completing the same job concurrently. */
-export async function completeSceneRequest(request: SceneRequest, url: string): Promise<CharacterSceneRow> {
+export async function completeSceneRequest(request: SceneRequest, url: string,actualCredits?:number|null): Promise<CharacterSceneRow> {
   const client = await sql.connect();
   try {
     await client.query("begin");
@@ -111,7 +111,7 @@ export async function completeSceneRequest(request: SceneRequest, url: string): 
         [current.character_id,current.user_id,current.kind,current.level_index,url,current.prompt,current.model],
       );
       scene = result.rows[0];
-      await client.query("update character_scene_requests set scene_id=$1,output_url=$2,status='completed',updated_at=now() where id=$3", [scene.id,url,current.id]);
+      await client.query("update character_scene_requests set scene_id=$1,output_url=$2,credits_spent=coalesce($4,credits_spent),status='completed',updated_at=now() where id=$3", [scene.id,url,current.id,actualCredits??null]);
     }
     await client.query("commit");
     return scene;

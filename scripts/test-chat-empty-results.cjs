@@ -8,7 +8,7 @@ const route=load('app/api/chat/route.ts',{
  'next/server':{NextRequest,NextResponse},'@/lib/providerReceipt':{observeBillingStream},'@/lib/crm':{recordProviderReceipt:async()=>{}},'@/lib/generationValidation':{validateGeneration(){}},
  '@/lib/siraya':{SirayaApiError:ApiError,createChatCompletion:async()=>({choices:[{message:{content:reply}}]}),createChatCompletionStream:async()=>upstream},
  '@/lib/apiauth':{requireUser:async()=>({user:{id:1}})},'@/lib/credits':{creditCost:async()=>8,getBalance:async()=>charged&&!refunds?742:750},
- '@/lib/creditTransactions':{paidCall:async(u,c,k,m,fn)=>{charged++;return {result:await fn(),chargeId:'fixture'};},refundCharge:async()=>{refunds++;}},
+ '@/lib/db':{sql:async()=>{}},'@/lib/retailMeter':{inputTokenBudget:()=>32},'@/lib/creditTransactions':{settleRetailReceipt:async()=>({metered:true,credits:8,refunded:0}),paidCall:async(u,c,k,m,fn)=>{charged++;return {result:await fn(),chargeId:'fixture'};},refundCharge:async()=>{refunds++;}},
  '@/lib/generations':{recordGeneration:async(u,g)=>history.push(g)},'@/lib/errors':{errorResponse:e=>NextResponse.json({error:{message:e.message}},{status:e.status??500})}
 });
 const request=stream=>route.POST(new NextRequest('https://fixture.test/api/chat',{method:'POST',body:JSON.stringify({model:'fixture',messages:[{role:'user',content:'fixture'}],stream})}));

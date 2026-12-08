@@ -6,7 +6,7 @@ import { buildVideoModePayload, getGenerationModes, type GenerationMode } from "
 import { SirayaApiError } from "@/lib/siraya";
 import { assertModelAccess } from "@/lib/companionGenerationAccess";
 import { validateGeneration } from "@/lib/generationValidation";
-import { paidCall, refundCharge } from "@/lib/creditTransactions";
+import { paidCall, refundCharge, settleRetailReceipt } from "@/lib/creditTransactions";
 import { NextRequest, NextResponse } from "next/server";
 import { applyWatermarkDefaults } from "@/lib/watermark";
 import { createVideo } from "@/lib/siraya";
@@ -138,12 +138,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cost = await creditCost({
-      kind: "video",
-      model: String(body.model),
-      seconds: Number(body.seconds) || 5,
-      resolution: String(body.resolution || "480p"),
-    });
+    const retail={seconds:Number(videoBody.seconds)||5,resolution:String(videoBody.resolution),audio:videoBody.generate_audio!==false,videoInput:(Array.isArray(videoBody.input_references)&&videoBody.input_references.some((r:{type?:string})=>r.type==="video"))};
+    const cost=await creditCost({kind:"video",model:String(body.model),...retail});
     const balance = await getBalance(user.id);
     const confirmedCredits = req.headers.get("x-blue-wing-expected-credits");
     if ((draft === true && confirmedCredits === null) || (confirmedCredits !== null && (!/^\d+$/.test(confirmedCredits) || Number(confirmedCredits) !== cost))) {
@@ -190,7 +186,7 @@ export async function POST(req: NextRequest) {
           if (draftReservation) await sql`update seedance_drafts set charge_id=${chargeId} where id=${draftReservation.id} and user_id=${user.id}`;
           return createVideo(applyWatermarkDefaults({ ...videoBody, async: true }, "video"));
         },
-        { units: Number(videoBody.seconds) || undefined, resolution: typeof videoBody.resolution === "string" ? videoBody.resolution : null }
+        { retail, units: Number(videoBody.seconds) || undefined, resolution: typeof videoBody.resolution === "string" ? videoBody.resolution : null }
       );
     } catch (err) {
       if (draftReservation) await sql`update seedance_drafts set status='failed' where id=${draftReservation.id} and user_id=${user.id}`;
@@ -267,8 +263,9 @@ export async function POST(req: NextRequest) {
       status: json?.status ?? (immediateUrl ? "completed" : "processing"),
       url: persistedUrl,
       ...(draftReservation ? { draft: true } : { raw: json }),
-      creditsSpent: cost,
-      creditsBalance: balance - cost,
+      reservedCredits:cost,
+      creditsSpent:immediateUrl?(await settleRetailReceipt(user.id,chargeId,json)).credits:null,
+      creditsBalance:await getBalance(user.id),
     });
   } catch (err) {
     return errorResponse(err);

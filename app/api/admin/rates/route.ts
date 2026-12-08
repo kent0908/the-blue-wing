@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/apiauth";
-import { listRates, upsertRate, type Modality } from "@/lib/rateCard";
+import { listRates, upsertRate, setMeteredAvailability,serverTariff, type Modality } from "@/lib/rateCard";
 import { listModels } from "@/lib/siraya";
 import { modalityOf } from "@/lib/pricing";
 import { getImageModel } from "@/lib/imageModels";
@@ -51,6 +51,8 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: { message: "參數不正確", code: "bad_input" } }, { status: 400 });
   }
 
-  await upsertRate(modelId, modality, Math.trunc(credits), active);
+  const tariff=await serverTariff(modelId);
+  if(tariff) await setMeteredAvailability(tariff.id,tariff.modality as Modality,active);
+  else await upsertRate(modelId,modality,Math.trunc(credits),active);
   return NextResponse.json({ ok: true });
 }

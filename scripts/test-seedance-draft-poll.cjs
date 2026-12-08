@@ -22,7 +22,7 @@ const drafts=load('lib/seedanceDraft.ts',{'./db':{sql},'./credits':{creditCost:a
 const route=load('app/api/videos/[id]/route.ts',{
  'next/server':{NextRequest,NextResponse},'@/lib/apiauth':{requireUser:async()=>({user:{id:7}})},'@/lib/db':{sql},
  '@/lib/crm':{recordProviderReceipt:async()=>{}},'@/lib/alerts':{raiseAlert:async()=>{}},'@/lib/siraya':{getVideoStatus:async()=>{providerCalls++;return receipt;}},
- '@/lib/errors':{errorResponse:e=>NextResponse.json({error:{message:e.message}},{status:500})},'@/lib/creditTransactions':{refundCharge:async(u,id)=>refunds.add(id)},
+ '@/lib/errors':{errorResponse:e=>NextResponse.json({error:{message:e.message}},{status:500})},'@/lib/creditTransactions':{settleRetailReceipt:async()=>({metered:true,credits:null,refunded:0}),refundCharge:async(u,id)=>refunds.add(id)},
  '@/lib/generations':{recordGeneration:async(u,g)=>{recorded.push(g);history.set(g.ref,g.url);}},'@/lib/mediaStore':{persistGeneratedMedia:async()=>'/api/media/generations/7/fixture.mp4'},
  '@/lib/seedanceDraft':drafts,'@/lib/seedanceDraftRules':rules,
 });

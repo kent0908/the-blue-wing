@@ -32,7 +32,7 @@ export async function buildSceneQuote(character: CharacterRow, kind: "image" | "
   assertPromptSafety(prompt);
   const level = levelInfo(character.affection, wholesome ? "trust" : "romance");
   const credits = await creditCost(kind === "image"
-    ? { kind, model, imageCount: 1 }
+    ? {kind,model,imageCount:1,size:"2048x2048",references:persona?.avatarAssetId?2:1}
     : { kind, model, seconds: seconds!, resolution: resolution! });
   const excerpt = messages.at(-1)?.content.replace(/\s+/g, " ").slice(0, 150);
   const personality = character.personality.replace(/\s+/g, " ").slice(0, 120);

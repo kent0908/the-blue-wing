@@ -7,7 +7,7 @@ import { createVideo, getVideoStatus, SirayaApiError } from "./siraya";
 import { assetsToDataUrls } from "./assetData";
 import { persistGeneratedMedia } from "./mediaStore";
 import { creditCost } from "./credits";
-import { paidCall, refundCharge } from "./creditTransactions";
+import { paidCall, refundCharge, settleRetailReceipt } from "./creditTransactions";
 import { profilePrompt } from "./characterProfile";
 import type { CharacterRow } from "./characters";
 
@@ -174,7 +174,7 @@ export async function startIdleVideoGeneration(userId: number, character: Charac
   let chargeId: string | null = null;
   let providerAccepted = false;
   try {
-    const paid = row.free ? {result:await submit(),chargeId:null} : await paidCall(userId,row.credits_spent,"video",row.model,submit);
+    const paid = row.free ? {result:await submit(),chargeId:null} : await paidCall(userId,row.credits_spent,"video",row.model,submit,{retail:{seconds:IDLE_VIDEO_SECONDS,resolution:IDLE_VIDEO_RESOLUTION,audio:false}});
     chargeId = paid.chargeId;
     const json = paid.result;
     const immediateUrl = json?.data?.[0]?.url ?? json?.output_url ?? null;
@@ -189,6 +189,7 @@ export async function startIdleVideoGeneration(userId: number, character: Charac
     providerAccepted = true;
     row = {...row,job_id:jobId,source_url:immediateUrl,charge_id:chargeId?Number(chargeId):null};
     if (immediateUrl) {
+      if(chargeId){const settled=await settleRetailReceipt(userId,chargeId,json);if(settled.credits!==null)await sql`update character_idle_videos set credits_spent=${settled.credits} where id=${row.id} and user_id=${userId}`;}
       const url = await persistGeneratedMedia(immediateUrl,{userId,kind:"video"});
       const completed = await sql<IdleVideoRow>`update character_idle_videos set status='completed',url=${url} where id=${row.id} and user_id=${userId} returning *`;
       row = completed.rows[0];
@@ -246,6 +247,7 @@ export async function pollIdleVideoJob(row: IdleVideoRow): Promise<IdleVideoRow>
   const rawUrl = json?.output_url ?? json?.data?.[0]?.url ?? null;
   const status = json?.status ?? (rawUrl?"completed":"processing");
   if (status === "completed" && rawUrl) {
+    if(row.charge_id){const settled=await settleRetailReceipt(row.user_id,String(row.charge_id),json);if(settled.credits!==null)await sql`update character_idle_videos set credits_spent=${settled.credits} where id=${row.id} and user_id=${row.user_id}`;}
     const url = await persistGeneratedMedia(rawUrl,{userId:row.user_id,kind:"video"});
     const result = await sql<IdleVideoRow>`update character_idle_videos set status='completed',url=${url} where id=${row.id} and user_id=${row.user_id} and status='pending' returning *`;
     const completed = result.rows[0] ?? (await listIdleVideos(row.character_id,row.user_id)).find(v=>Number(v.id)===Number(row.id));

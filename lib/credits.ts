@@ -1,3 +1,5 @@
+import { reserveRetailCredits, type RetailSpec } from "./retailMeter";
+import { retailRateEnabled,serverTariff } from "./rateCard";
 import { creditTransaction, ledgerBalance } from "./creditTransactions";
 import { SirayaApiError } from "./siraya";
 /**
@@ -52,6 +54,8 @@ async function ensureDailyFreeCredits(userId: number): Promise<void> {
 }
 
 export interface LedgerRow {
+  billing_status?:string|null;
+  settled_credits?:string|null;
   id: number;
   delta: number;
   reason: string;
@@ -61,7 +65,7 @@ export interface LedgerRow {
 
 export async function recentLedger(userId: number, limit = 50): Promise<LedgerRow[]> {
   const { rows } = await sql<LedgerRow>`
-    select id, delta, reason, ref, created_at
+    select id,delta,reason,ref,created_at,retail_meter->>'status' as billing_status,retail_meter->>'credits' as settled_credits
     from credit_ledger
     where user_id = ${userId}
     order by created_at desc
@@ -73,7 +77,7 @@ export async function recentLedger(userId: number, limit = 50): Promise<LedgerRo
 /* ---- what a generation costs, in credits ---- */
 import { getRate, creditCostFromRate } from "./rateCard";
 
-export interface CostInput {
+export interface CostInput extends RetailSpec {
   kind: "image" | "video" | "text" | "speech";
   model: string;
   imageCount?: number;
@@ -96,6 +100,14 @@ export interface CostInput {
  * fallback here.
  */
 export async function creditCost(input: CostInput): Promise<number> {
+  const tariff=await serverTariff(input.model);
+  if(tariff){
+    if(tariff.modality===input.kind && await retailRateEnabled(tariff.id)){
+      const points=reserveRetailCredits(tariff,input);
+      if(points!==null) return points;
+    }
+    throw new SirayaApiError(400,"此模型尚未設定有效費率或已停用");
+  }
   const rate = await getRate(input.model);
   if (rate && rate.modality === input.kind) {
     return creditCostFromRate({

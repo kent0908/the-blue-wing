@@ -5,7 +5,7 @@ import { getVideoStatus } from "@/lib/siraya";
 import { errorResponse } from "@/lib/errors";
 import { requireUser } from "@/lib/apiauth";
 import { sql } from "@/lib/db";
-import { refundCharge } from "@/lib/creditTransactions";
+import { refundCharge, settleRetailReceipt } from "@/lib/creditTransactions";
 import { recordGeneration } from "@/lib/generations";
 import { persistGeneratedMedia } from "@/lib/mediaStore";
 import { getOwnedDraftForJob, publicDraft, saveDraftReceipt } from "@/lib/seedanceDraft";
@@ -74,6 +74,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     const draftMismatch = linkedDraft?.final_job_id === id && status === "completed" && json?.vendor_data?.draft_task_id !== linkedDraft.upstream_task_id;
     if (draftMismatch) status = "failed";
 
+    const settlement=status==="completed" && rawUrl ? await settleRetailReceipt(user.id,String(owned[0].id),json) : null;
     if (status === "completed" && rawUrl) {
       // Re-host to our own storage first — this is a signed upstream URL
       // that expires (~24h); recording it as-is would leave the video
@@ -110,7 +111,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     }
     if (linkedDraft) await saveDraftReceipt(user.id, id, json, ["completed", "failed"].includes(status) ? status : "processing", url);
     const updatedDraft = linkedDraft ? await getOwnedDraftForJob(user.id, id) : null;
-    return NextResponse.json({ id, status, url,
+    return NextResponse.json({ id, status, url, ...(settlement?.metered ? {creditsSpent:settlement.credits,billingStatus:settlement.credits===null?"pending":"settled"}:{}),
       ...(updatedDraft ? { draft: await publicDraft(updatedDraft), ...(draftMismatch ? { error: { code: "draft_final_mismatch", message: "正式影片與草稿來源不符，點數已返還" } } : {}) } : { raw: json }),
     });
   } catch (err) {

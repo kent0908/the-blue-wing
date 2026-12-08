@@ -626,7 +626,7 @@ export default function CanvasEditor({
           {tr("全部執行：約")} {totalCredits === null ? tr("費率未設定") : tr("{n} 點", { n: totalCredits })}　{selectedNode && tr("選取節點含上游：約 {n}　", { n: selectedCredits === null ? tr("費率未設定") : tr("{n} 點", { n: selectedCredits }) })}{costDetails ? tr("收合明細 ▴") : tr("查看點數明細 ▾")}
         </button>
         {costDetails && <div className="mt-2 max-h-36 overflow-auto text-[#b1bfbb]">
-          {graph.nodes.map((n, index) => <div key={n.id} className="flex flex-wrap justify-between gap-2 py-1"><span>{index + 1}. {tr(NODE_SPECS[n.type].label)} {n.data.model ? modelLabel(String(n.data.model)) : ""}</span><span>{canvasNodeCredits(n, rates) === null ? tr("費率未設定") : tr("{n} 點", {n:canvasNodeCredits(n, rates) ?? 0})}</span></div>)}
+          {graph.nodes.map((n, index) => <div key={n.id} className="flex flex-wrap justify-between gap-2 py-1"><span>{index + 1}. {tr(NODE_SPECS[n.type].label)} {n.data.model ? modelLabel(String(n.data.model)) : ""}</span><span>{canvasNodeCredits(n, rates,graph) === null ? tr("費率未設定") : tr("{n} 點", {n:canvasNodeCredits(n, rates,graph) ?? 0})}</span></div>)}
           <p className="pt-2 text-[#849a93]">{tr("依站內費率估算；圖片以每節點 1 張計算，影片依時長及解析度計算。單點執行包含上游節點；每次重跑重新計費，實際扣點以執行紀錄為準。")}</p>
         </div>}
       </div>

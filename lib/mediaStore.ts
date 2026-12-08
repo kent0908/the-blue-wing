@@ -25,7 +25,7 @@ const DATA_URL_RE = /^data:([^;,]+)(?:;charset=[^;,]+)?;base64,([\s\S]+)$/;
 
 export async function persistGeneratedMedia(
   sourceUrl: string,
-  opts: { userId: number; kind: "image" | "video"; /** store under generations/<pathPrefix>/ instead of the user's own folder (官方 assets) */ pathPrefix?: string }
+  opts: { userId: number; kind: "image" | "video"; /** store under generations/<pathPrefix>/ instead of the user's own folder (官方 assets) */ pathPrefix?: string; imageDimensions?:(width:number,height:number)=>void }
 ): Promise<string> {
   if (!blobConfigured()) return sourceUrl;
 
@@ -48,6 +48,12 @@ export async function persistGeneratedMedia(
       body = res.body;
     }
 
+    if(opts.imageDimensions && opts.kind==="image"){
+      const header:Buffer[]=[];let length=0;
+      const observe=async(bytes:Buffer)=>{try{const {default:sharp}=await import("sharp");const m=await sharp(bytes).metadata();if(m.width&&m.height)opts.imageDimensions?.(m.width,m.height);}catch{/* Keep the price pending if dimensions are unavailable. */}};
+      if(Buffer.isBuffer(body))await observe(body.subarray(0,262144));
+      else body=body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({transform(chunk,controller){if(length<262144){const b=Buffer.from(chunk.subarray(0,262144-length));header.push(b);length+=b.length;}controller.enqueue(chunk);},async flush(){await observe(Buffer.concat(header));}}));
+    }
     const ext = contentType.split("/")[1]?.split(";")[0] || (opts.kind === "video" ? "mp4" : "png");
     const blob = await put(`generations/${opts.pathPrefix ?? String(opts.userId)}/${opts.kind}-${Date.now()}.${ext}`, body, {
       access: "private",

@@ -1,8 +1,9 @@
+import { inputTokenBudget } from "@/lib/retailMeter";
 import { companionVoiceSettings } from "@/lib/companionVoices";
 import { decisionEnabled } from "@/lib/companionDecisionProvider";
 import { recordDecisionShadow } from "@/lib/companionDecisionShadow";
 import { openingSuggestions, recoverStoryReply, STORY_MESSAGE_PREFIX } from "@/lib/officialCompanionStory";
-import { paidCall, refundCharge } from "@/lib/creditTransactions";
+import { paidCall, refundCharge, settleRetailReceipt } from "@/lib/creditTransactions";
 import { after as afterResponse, NextRequest, NextResponse } from "next/server";
 import { requireAdultUser } from "@/lib/apiauth";
 import { listMessageAudio } from "@/lib/characterAudio";
@@ -81,15 +82,6 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     return NextResponse.json({ error: { message: "訊息不能是空的", code: "empty_message" } }, { status: 400 });
   }
 
-  const cost = await creditCost({ kind: "text", model: character.model, maxTokens });
-  const balance = await getBalance(r.user.id);
-  if (balance < cost) {
-    return NextResponse.json(
-      { error: { message: `點數不足：這則訊息需要 ${cost} 點，你目前有 ${balance} 點。`, code: "insufficient_credits" } },
-      { status: 402 }
-    );
-  }
-
   try {
     const [persona, allRecent] = await Promise.all([getPersona(r.user.id), listMessages(id, HISTORY_FETCH_LIMIT)]);
     const history = withinHistoryBudget(allRecent);
@@ -100,8 +92,15 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       { role: "user" as const, content },
     ];
 
+    const retail={maxTokens,inputBound:inputTokenBudget(messages)};
+    const cost=await creditCost({kind:"text",model:character.model,...retail});
+    const balance=await getBalance(r.user.id);
+    if(balance<cost) return NextResponse.json(
+      {error:{message:`點數不足：這則訊息需要 ${cost} 點，你目前有 ${balance} 點。`,code:"insufficient_credits"}},
+      {status:402}
+    );
     const { result: json, chargeId } = await paidCall(r.user.id, cost, "text", character.model, () =>
-      createChatCompletion({ model: character.model, messages, max_tokens: maxTokens })
+      createChatCompletion({ model: character.model, messages, max_tokens: maxTokens }),{retail}
     );
     const rawReply = json?.choices?.[0]?.message?.content;
     const structured = character.official_key && typeof rawReply === "string" ? recoverStoryReply(rawReply) : null;
@@ -134,6 +133,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       await refundCharge(r.user.id, chargeId);
       throw err;
     }
+    const settled=await settleRetailReceipt(r.user.id,chargeId,json);
     const after = characterLevel({ ...character, affection });
     if (decisionEnabled(Number(saved.id))) afterResponse(() => recordDecisionShadow(id, Number(saved.id)));
 
@@ -162,8 +162,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     return NextResponse.json({
       reply: { id: String(saved.id), role: "assistant", content: String(reply), createdAt: saved.created_at },
       suggestions: structured?.suggestions ?? [],
-      creditsSpent: cost,
-      creditsBalance: balance - cost,
+      creditsSpent:settled.credits,reservedCredits:cost,billingStatus:settled.credits===null?"pending":"settled",
+      creditsBalance: await getBalance(r.user.id),
       affection: {
         value: affection,
         gain,

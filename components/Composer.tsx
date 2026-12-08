@@ -1,5 +1,6 @@
 "use client";
 
+import { inputTokenBudget } from "@/lib/retailMeter";
 import Link from "next/link";
 import styles from "./Composer.module.css";
 import { studioDesignCopy } from "@/lib/i18n/studioDesign";
@@ -379,7 +380,7 @@ export default function Composer({
   );
 
   const credits =
-    creditsFromRateCard(rates, resolvedModel, { imageCount, seconds: effectiveSettings.seconds, maxTokens: settings.maxTokens, resolution: effectiveSettings.resolution });
+    creditsFromRateCard(rates, resolvedModel, { imageCount, size: String(operation==="layer-separation"?layerSize:imgValues.size??settings.size), references:supportsRefImages(activeImageModel)||operation==="layer-separation"?refs.length:0, audio:effectiveSettings.generateAudio!==false,videoInput:!!videoRef&&supportsVideoRefInput(resolvedModel),inputBound:inputTokenBudget([{role:"user",content:prompt}]), seconds: effectiveSettings.seconds, maxTokens: settings.maxTokens, resolution: effectiveSettings.resolution });
   const modeRefsValid = (mode !== "video" || !getSeedanceCapability(resolvedModel) || refs.length <= refCap) && (operation === "layer-separation" ? refs.length===1 : operation === "first-last-frame" ? orderedFrameIds(frameData.slots) !== null && !frameData.uploading.some(Boolean) && !providerIds.length : operation === "image-to-video" ? refs.length === 1 && !providerIds.length : operation === "subject-reference" ? refs.length+providerIds.length>0 : true);
   const canSubmit = modeRefsValid && !refBusy && (operation === "layer-separation" || !!prompt.trim()) && (!klingModel || prompt.length <= 2500) && !!resolvedModel && !busy && credits !== null && (mode !== "video" || !!effectiveSettings.resolution);
 
@@ -876,7 +877,7 @@ export default function Composer({
                 : "cursor-not-allowed bg-[#2a2a2a] text-[#6d6d6d]",
             ].join(" ")}
           >
-            {busy ? tr("生成中…") : loadingRates || loadingModels ? design.loadingPrice : credits === null ? tr("費率未設定") : `${mode === "video" ? design.generateVideo : mode === "image" ? design.generateImage : design.generateText} · ${tr("{prefix}{n} 點", { prefix: operation==="layer-separation"?tr("最高 "):"", n: credits })}`}
+            {busy ? tr("生成中…") : loadingRates || loadingModels ? design.loadingPrice : credits === null ? tr("費率未設定") : `${mode === "video" ? design.generateVideo : mode === "image" ? design.generateImage : design.generateText} · ${tr("{prefix}{n} 點", { prefix:tr("最高 "), n: credits })}`}
           </button>
         </div>
       </div>

@@ -15,6 +15,8 @@ const query=async(q,p=[])=>{
   if(q==='ROLLBACK'){ledger=snapshot.ledger;events=snapshot.events;return {rows:[]};}
   if(q==='COMMIT'||q.startsWith('SELECT id FROM users'))return {rows:[]};
   if(q.startsWith('SELECT id,delta'))return {rows:ledger};
+  if(q.startsWith('UPDATE credit_ledger SET retail_meter')) {const r=ledger.find(l=>l.id===p[1]);r.retail_meter={...r.retail_meter,...JSON.parse(p[0])};return {rows:[]};}
+  if(q.startsWith('SELECT delta,created_at,retail_meter FROM'))return {rows:ledger.filter(l=>l.id===p[0]&&l.user_id===p[1])};
   if(q.startsWith('SELECT * FROM credit_ledger')||q.startsWith('SELECT delta FROM credit_ledger'))return {rows:ledger.filter(l=>l.id===p[0]&&l.user_id===p[1]&&l.delta<0)};
   if(q.startsWith('SELECT 1 FROM credit_ledger'))return {rows:ledger.filter(l=>l.user_id===p[0]&&l.reason==='charge_refund'&&l.ref===p[1])};
   if(q.startsWith('SELECT COALESCE'))return {rows:[{total:ledger.filter(l=>l.user_id===p[0]&&l.ref===p[1]&&(q.includes('reason IN')?['charge_refund','charge_partial_refund'].includes(l.reason):l.reason==='charge_partial_refund')).reduce((n,l)=>n+l.delta,0)}]};
@@ -25,7 +27,7 @@ const query=async(q,p=[])=>{
   if(q.startsWith('UPDATE usage_events')) {if(failSettle)throw Error('settlement write failed');for(const e of events)if(e.chargeId===p[1]&&e.userId===p[2]&&e.status==='charged')e.credits=p[0];return {rows:[]};}
   throw Error('Unexpected SQL '+q);
 };
-const tx=load('lib/creditTransactions.ts',{'./videoConcurrency':{MAX_CONCURRENT_VIDEO_JOBS:4,countInFlightVideoJobs:async()=>0},'./billingContext':context,'./creditReplay':{replayCredits:replay},'./db':{sql:{connect:async()=>({query,release(){}}),query}},'./siraya':{SirayaApiError:ApiError},'./alerts':{alertGenerationFailure(){}},'./crm':{
+const tx=load('lib/creditTransactions.ts',{'./rateCard':{serverTariff:async id=>({id})},'./retailMeter':{tariffFor:id=>({id}),actualRetailCredits:(t,s)=>8*s.imageCount},'./videoConcurrency':{MAX_CONCURRENT_VIDEO_JOBS:4,countInFlightVideoJobs:async()=>0},'./billingContext':context,'./creditReplay':{replayCredits:replay},'./db':{sql:{connect:async()=>({query,release(){}}),query}},'./siraya':{SirayaApiError:ApiError},'./alerts':{alertGenerationFailure(){}},'./crm':{
   quoteCost:async()=>({unitCostUsd:1.25}),recordUsageEvent:async e=>events.push({...e,status:'charged'}),markUsageRefunded:async id=>{for(const e of events)if(e.chargeId===id)e.status='refunded';}
 }});
 const provider=async()=>{providerCalls++;if(concurrentSpend){ledger.push({id:'concurrent',user_id:1,delta:-concurrentSpend,reason:'text',ref:'other-model',created_at:new Date().toISOString(),expires_at:null});}return {data:outputs,cost:1.25,usage:{image_count:Array.isArray(outputs)?outputs.length:0}};};

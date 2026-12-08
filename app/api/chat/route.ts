@@ -1,7 +1,9 @@
+import { sql } from "@/lib/db";
+import { inputTokenBudget } from "@/lib/retailMeter";
 import { recordProviderReceipt } from "@/lib/crm";
 import { observeBillingStream } from "@/lib/providerReceipt";
 import { validateGeneration } from "@/lib/generationValidation";
-import { paidCall, refundCharge } from "@/lib/creditTransactions";
+import { paidCall, refundCharge, settleRetailReceipt } from "@/lib/creditTransactions";
 import { NextRequest, NextResponse } from "next/server";
 import { createChatCompletion, createChatCompletionStream, SirayaApiError } from "@/lib/siraya";
 import { errorResponse } from "@/lib/errors";
@@ -41,7 +43,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cost = await creditCost({ kind: "text", model: String(body.model), maxTokens: Number(body.max_tokens) || 1024 });
+    const retail={maxTokens:body.max_tokens,inputBound:inputTokenBudget(body.messages)};
+    const cost = await creditCost({ kind:"text",model:String(body.model),...retail });
     const balance = await getBalance(user.id);
     if (balance < cost) {
       return NextResponse.json(
@@ -56,12 +59,12 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.stream) {
-      const { result: upstream, chargeId } = await paidCall(user.id, cost, "text", String(body.model), () => createChatCompletionStream(body));
+      const { result: upstream, chargeId } = await paidCall(user.id, cost, "text", String(body.model), () => createChatCompletionStream(body),{retail});
       if (!upstream.body) {
         await refundCharge(user.id, chargeId);
         throw new SirayaApiError(502,"生成失敗，沒有取得文字回覆");
       }
-      return new Response(observeBillingStream(upstream.body, receipt => recordProviderReceipt(user.id, chargeId, receipt), () => refundCharge(user.id, chargeId)), {
+      return new Response(observeBillingStream(upstream.body, async receipt => {await recordProviderReceipt(user.id,chargeId,receipt);await settleRetailReceipt(user.id,chargeId,receipt);}, () => refundCharge(user.id, chargeId), async()=>{await sql`update credit_ledger set retail_meter=jsonb_set(retail_meter,'{delivered}','true') where user_id=${user.id} and id=${chargeId} and retail_meter->>'status'='pending'`;}), {
         headers: {
           "Content-Type": "text/event-stream; charset=utf-8",
           "Cache-Control": "no-cache, no-transform",
@@ -70,7 +73,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const { result: json, chargeId } = await paidCall(user.id, cost, "text", String(body.model), () => createChatCompletion(body));
+    const { result: json, chargeId } = await paidCall(user.id, cost, "text", String(body.model), () => createChatCompletion(body),{retail});
 
     const replyText = json?.choices?.[0]?.message?.content;
     const lastUserPrompt = [...body.messages].reverse().find((m: { role: string }) => m.role === "user")?.content;
@@ -99,7 +102,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({ ...json, creditsSpent: cost, creditsBalance: await getBalance(user.id) });
+    const settled=await settleRetailReceipt(user.id,chargeId,json);
+    return NextResponse.json({ ...json, reservedCredits:cost, billingStatus:settled.credits===null?"pending":"settled", creditsSpent:settled.credits, creditsBalance: await getBalance(user.id) });
   } catch (err) {
     return errorResponse(err);
   }

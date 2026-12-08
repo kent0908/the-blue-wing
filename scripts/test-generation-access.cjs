@@ -9,10 +9,11 @@ const cache = new Map();
 let counts;
 const reset = () => { counts = { credit: 0, paid: 0, provider: 0, db: 0 }; };
 const mocks = {
+  '@/lib/videoConcurrency': { MAX_CONCURRENT_VIDEO_JOBS:4, countInFlightVideoJobs:async()=>0 },
   'next/server': { NextRequest, NextResponse },
   '@/lib/apiauth': { requireUser: async () => ({ user: { id: 7 } }) },
   '@/lib/credits': { creditCost: async () => { counts.credit++; return 36; }, getBalance: async () => 100 },
-  '@/lib/creditTransactions': { paidCall: async (u, c, k, r, fn) => { counts.paid++; return { result: await fn(), chargeId: 'mock-charge' }; }, refundCharge: async () => {} },
+  '@/lib/creditTransactions': {settleRetailReceipt:async()=>({metered:true,credits:1,refunded:0}), paidCall: async (u, c, k, r, fn) => { counts.paid++; return { result: await fn(), chargeId: 'mock-charge' }; }, refundCharge: async () => {} },
   '@/lib/assetData': { assetsToDataUrls: async () => [] },
   '@/lib/mediaStore': { persistGeneratedMedia: async () => '/mock-media' },
   '@/lib/generations': { recordGeneration: async () => {} },

@@ -1,3 +1,4 @@
+import { tariffFor,isAccountTariff } from "../retailMeter";
 import { IMAGE_MODELS, getImageModel, sizeOptionsFor, supportsRefImages } from "../imageModels";
 import { getGenerationModes } from "../generationModes";
 import { maxRefsForVideoModel, supportsVideoRefInput, videoConstraintFor } from "../videoModels";
@@ -235,7 +236,7 @@ export interface ModelPricing {
 export function modelPricing(page: ModelPage, rates: ModelRate[]): ModelPricing | null {
   if (page.workspace) return null;
   const rate = rates.find((r) => r.modelId.toLowerCase() === page.id.toLowerCase() && r.active);
-  if (!rate) return null;
+  if (!rate || tariffFor(page.id)||isAccountTariff(page.id)) return null;
   if (page.kind === "image") {
     return { perUnit: rate.credits, unit: "張", examples: [{ label: k("1 張"), credits: creditCostFromRate({ modality: "image", credits: rate.credits, imageCount: 1 }) }, { label: k("4 張"), credits: creditCostFromRate({ modality: "image", credits: rate.credits, imageCount: 4 }) }] };
   }

@@ -1,5 +1,7 @@
 "use client";
 
+import { tariffFor, isAccountTariff } from "@/lib/retailMeter";
+import { useLocale } from "@/lib/i18n/client";
 import { modelLabel } from "@/lib/modelLabel";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -29,10 +31,13 @@ interface Row {
   dirty: boolean;
 }
 
+const isMetered=(id:string)=>!!tariffFor(id)||isAccountTariff(id);
 const UNIT: Record<Modality, string> = { image: "每張", video: "每秒", text: "每則 + tokens" };
 
 export default function AdminRatesPage() {
   const router = useRouter();
+  const locale=useLocale();
+  const copy={en:["Metered","SIRAYA list rates × 4. Usage and settings determine the final charge.","No rate"],ja:["従量制","SIRAYA の公示料金の4倍を設定と使用量に応じて精算します。","料金未設定"],"zh-Hant":["分級計費","分級模型依 SIRAYA 牌價四倍，按規格與用量結算。可在此調整是否啟用。","費率未設定"],"zh-Hans":["分级计费","分级模型依 SIRAYA 牌价四倍，按规格与用量结算。可在此调整是否启用。","费率未设置"]}[locale];
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -67,7 +72,7 @@ export default function AdminRatesPage() {
           modality: r?.modality ?? modalityOf.get(id) ?? "text",
           credits: r ? r.credits : "",
           active: r ? r.active : true,
-          hasRate: !!r,
+          hasRate: !!r||isMetered(id),
           dirty: false,
         };
       });
@@ -90,7 +95,7 @@ export default function AdminRatesPage() {
     setRows((cur) => cur.map((r) => (r.modelId === id ? { ...r, ...p, dirty: true } : r)));
 
   const save = async (row: Row) => {
-    if (row.credits === "" || Number(row.credits) < 0) return;
+    if (!isMetered(row.modelId) && (row.credits === "" || Number(row.credits)<0)) return;
     setSavingId(row.modelId);
     try {
       const res = await fetch("/api/admin/rates", {
@@ -136,7 +141,7 @@ export default function AdminRatesPage() {
         <AdminTabs active="rates" />
 
         <p className="text-[13px] text-[#8a8a8a]">
-          每個模型消耗的積分。圖片＝每張、影片＝每秒、文字＝每則基礎值再加 tokens。改完按該列「存」，前台報價與實際扣點都會即時吃新值；沒有列的模型走內建預設。
+          {copy[1]}
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -179,11 +184,11 @@ export default function AdminRatesPage() {
                   <tr key={r.modelId} className="border-t border-[#1e1e1e]">
                     <td className="px-3 py-2">
                       <span className="text-white">{modelLabel(r.displayName)}</span>
-                      {!r.hasRate && <span className="ml-2 text-[10.5px] text-[#6d6d6d]">（用預設）</span>}
+                      {!r.hasRate && <span className="ml-2 text-[10.5px] text-[#6d6d6d]">{copy[2]}</span>}
                     </td>
                     <td className="px-3 py-2">
                       <select
-                        value={r.modality}
+                        disabled={isMetered(r.modelId)} value={r.modality}
                         onChange={(e) => patch(r.modelId, { modality: e.target.value as Modality })}
                         className="rounded border border-[#2c2c2c] bg-[#1c1c1c] px-1.5 py-1 text-[12px] text-white focus:outline-none"
                       >
@@ -192,15 +197,15 @@ export default function AdminRatesPage() {
                         <option value="text">文字</option>
                       </select>
                     </td>
-                    <td className="px-3 py-2 text-[#9a9a9a]">{UNIT[r.modality]}</td>
+                    <td className="px-3 py-2 text-[#9a9a9a]">{isMetered(r.modelId)?copy[0]:UNIT[r.modality]}</td>
                     <td className="px-3 py-2 text-right">
-                      <input
+                      {isMetered(r.modelId)?<span>4×</span>:<input
                         type="number"
                         min={0}
                         value={r.credits}
                         onChange={(e) => patch(r.modelId, { credits: e.target.value === "" ? "" : Number(e.target.value) })}
                         className="h-8 w-20 rounded border border-[#2c2c2c] bg-[#1c1c1c] px-2 text-right text-[12.5px] text-white focus:border-[#4a4a4a] focus:outline-none"
-                      />
+                      />}
                     </td>
                     <td className="px-3 py-2 text-center">
                       <input
@@ -213,7 +218,7 @@ export default function AdminRatesPage() {
                     <td className="px-3 py-2">
                       <button
                         onClick={() => save(r)}
-                        disabled={!r.dirty || r.credits === "" || savingId === r.modelId}
+                        disabled={!r.dirty || (!isMetered(r.modelId) && r.credits === "") || savingId === r.modelId}
                         className="rounded bg-[#242424] px-2.5 py-1 text-[11.5px] hover:bg-[#2e2e2e] disabled:opacity-40"
                       >
                         {savingId === r.modelId ? "…" : "存"}

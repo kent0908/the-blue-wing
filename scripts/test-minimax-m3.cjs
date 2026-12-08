@@ -12,7 +12,7 @@ const liveModels = ['deepseek-v4.1-flash', 'gemini-3.5-flash', 'gpt-5.4-mini', '
 const mocks = {
   '@/lib/apiauth': { requireUser: async () => ({ user: { id: 7 } }) },
   '@/lib/credits': { creditCost: async input => { estimates.push(input); return 2; }, getBalance: async () => 10000 },
-  '@/lib/creditTransactions': { paidCall: async (user, cost, kind, model, fn) => { charges.push({ user, cost, kind, model }); return { result: await fn(), chargeId: 1 }; }, refundCharge: async () => { refunds++; } },
+  '@/lib/creditTransactions': { settleRetailReceipt:async()=>({metered:true,credits:2,refunded:0}),paidCall: async (user, cost, kind, model, fn) => { charges.push({ user, cost, kind, model }); return { result: await fn(), chargeId: 1 }; }, refundCharge: async () => { refunds++; } },
   '@/lib/generations': { recordGeneration: async (_user, row) => { histories.push(row); } },
   '@/lib/crm': { recordProviderReceipt: async () => {} },
   '@/lib/providerReceipt': { observeBillingStream: stream => stream },

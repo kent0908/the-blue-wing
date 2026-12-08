@@ -1,5 +1,5 @@
 import { validateGeneration } from "@/lib/generationValidation";
-import { paidCall, refundCharge } from "@/lib/creditTransactions";
+import { paidCall, refundCharge, settleRetailReceipt } from "@/lib/creditTransactions";
 import { NextRequest, NextResponse } from "next/server";
 import { createImageEdit, SirayaApiError } from "@/lib/siraya";
 import { errorResponse } from "@/lib/errors";
@@ -43,7 +43,9 @@ export async function POST(req: NextRequest) {
     const withModel = { ...body, model: EDIT_MODEL };
     validateGeneration(withModel, "imageEdit");
 
-    const cost = await creditCost({ kind: "image", model: EDIT_MODEL, imageCount: 1 });
+    const source=await normalizeReferenceDataUrlDetailed(String(body.image));
+    const retail={references:1,imageCount:1};
+    const cost = await creditCost({kind:"image",model:EDIT_MODEL,...retail});
     const balance = await getBalance(user.id);
     const confirmedCredits=req.headers.get("x-blue-wing-expected-credits");
     if(confirmedCredits!==null&&(!/^\d+$/.test(confirmedCredits)||Number(confirmedCredits)!==cost)){
@@ -68,7 +70,6 @@ export async function POST(req: NextRequest) {
     // and keep the mask pinned to the source's final dimensions — /images/edits
     // needs them to match, so a resized source with an untouched mask would
     // fail (or worse, paint the wrong region).
-    const source = await normalizeReferenceDataUrlDetailed(String(body.image));
     const mask = body.mask ? (source.changed && source.width && source.height ? await resizeMaskDataUrl(String(body.mask), source.width, source.height) : String(body.mask)) : undefined;
 
     const startedAt = Date.now();
@@ -87,7 +88,7 @@ export async function POST(req: NextRequest) {
         // this endpoint — verified live; `extra_body.watermark` is what
         // actually works here — see ImageEditRequest's comment.
         extra_body: { watermark: false },
-      })
+      }), {retail}
     );
 
     try {
@@ -98,9 +99,11 @@ export async function POST(req: NextRequest) {
           ? `data:${sniffImageMimeFromBase64(first.b64_json)};base64,${first.b64_json}`
           : null;
       if (!rawUrl) throw new SirayaApiError(502, "編輯失敗，沒有取得結果圖片");
-      const url = await persistGeneratedMedia(rawUrl, { userId: user.id, kind: "image" });
+      let outputSize:string|undefined;
+      const url=await persistGeneratedMedia(rawUrl,{userId:user.id,kind:"image",imageDimensions:(w,h)=>{outputSize=w+"x"+h;}});
       await recordGeneration(user.id, { kind: "image", model: EDIT_MODEL, prompt: String(body.prompt), url, durationMs: Date.now() - startedAt });
-      return NextResponse.json({ url, creditsSpent: cost, creditsBalance: await getBalance(user.id) });
+      const settled=await settleRetailReceipt(user.id,chargeId,json,1,outputSize);
+      return NextResponse.json({ url, reservedCredits:cost,billingStatus:settled.credits===null?"pending":"settled",creditsSpent:settled.credits, creditsBalance: await getBalance(user.id) });
     } catch (err) {
       await refundCharge(user.id, chargeId);
       throw err;

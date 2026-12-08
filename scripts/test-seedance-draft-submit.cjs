@@ -21,7 +21,7 @@ const mocks={
  'next/server':{NextRequest,NextResponse},'./modelMonitoring':{monitoredModelFetch:()=>{throw Error('Network forbidden');}},
  '@/lib/apiauth':{requireUser:async()=>({user:{id:7}})},'@/lib/credits':{getBalance:async()=>balance,creditCost:async()=>168},
  '@/lib/db':{sql},'@/lib/videoConcurrency':{MAX_CONCURRENT_VIDEO_JOBS:4,countInFlightVideoJobs:async()=>0},
- '@/lib/creditTransactions':{paidCall:async(u,c,k,m,fn)=>{charge+=c;balance-=c;try{return {result:await fn('charge_fixture'),chargeId:'charge_fixture'};}catch(e){refund+=c;balance+=c;throw e;}},refundCharge:async()=>{refund+=168;balance+=168;}},
+ '@/lib/creditTransactions':{settleRetailReceipt:async()=>({metered:true,credits:null,refunded:0}),paidCall:async(u,c,k,m,fn)=>{charge+=c;balance-=c;try{return {result:await fn('charge_fixture'),chargeId:'charge_fixture'};}catch(e){refund+=c;balance+=c;throw e;}},refundCharge:async()=>{refund+=168;balance+=168;}},
  '@/lib/seedanceDraft':{publicDraft:async row=>({id:row.job_id,status:row.status}),saveDraftReceipt:async()=>{}},
  '@/lib/mediaStore':{persistGeneratedMedia:async()=>{if(storeSync)return '/api/media/generations/7/sync.mp4';throw Error('Storage forbidden');}},'@/lib/generations':{recordGeneration:async(u,g)=>{if(storeSync){records.push(g);return;}throw Error('History forbidden');}},
  '@/lib/generationAssetUrls':{createGenerationAssetUrls:async(u,ids)=>ids.map(id=>'https://owned.invalid/'+id)},

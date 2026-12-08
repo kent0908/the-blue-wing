@@ -18,6 +18,8 @@ interface Plan {
   blurb: string;
 }
 interface LedgerRow {
+  billing_status?:string|null;
+  settled_credits?:string|null;
   id: number;
   delta: number;
   reason: string;
@@ -243,6 +245,7 @@ export default function AccountDetails() {
                   </td>
                   <td className="px-3 py-2">
                     {tr(REASON_LABEL[row.reason] || row.reason)}
+                    {row.billing_status && <span className="ml-2 text-xs text-[#95cddd]">{row.billing_status==="pending"?({en:"Reserved · awaiting usage",ja:"仮押さえ・使用量を確認中","zh-Hans":"预扣 · 等待用量结算","zh-Hant":"預扣 · 等待用量結算"}[locale]):row.billing_status==="settled"?({en:"Final charge",ja:"確定ポイント","zh-Hans":"实际扣点","zh-Hant":"實際扣點"}[locale])+" "+row.settled_credits:null}</span>}
                     {row.ref && <details className="mt-1 text-[11px] leading-5 text-[#888]"><summary className="cursor-pointer">{tr("參考紀錄")}</summary><span className="block break-all">{row.ref}</span></details>}
                   </td>
                   <td className={`px-3 py-2 text-right font-medium ${row.delta >= 0 ? "text-[#7ff0cd]" : "text-[#ff9b9b]"}`}>

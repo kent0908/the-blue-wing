@@ -6,7 +6,7 @@ import { saveLayerSet } from "@/lib/layerSets";
 import { SirayaApiError } from "@/lib/siraya";
 import { assertModelAccess } from "@/lib/companionGenerationAccess";
 import { validateGeneration } from "@/lib/generationValidation";
-import { paidCall, refundCharge, settleCharge } from "@/lib/creditTransactions";
+import { paidCall, refundCharge, settleCharge, settleRetailReceipt } from "@/lib/creditTransactions";
 import { NextRequest, NextResponse } from "next/server";
 import { createImage, type ImageGenerationRequest } from "@/lib/siraya";
 import { errorResponse } from "@/lib/errors";
@@ -69,32 +69,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cost = await creditCost({
-      kind: "image",
-      model: String(body.model),
-      imageCount: isLayers ? MAX_LAYER_OUTPUTS : Number(body.n) || 1,
-    });
-    if(isLayers && body.confirmedMaxCredits !== cost) throw new SirayaApiError(409,"請確認圖層分離最高預扣點數後再生成");
-    const balance = await getBalance(user.id);
-    const confirmedCredits = req.headers.get("x-blue-wing-expected-credits");
-    if (confirmedCredits !== null && (!/^\d+$/.test(confirmedCredits) || Number(confirmedCredits) !== cost)) {
-      return NextResponse.json({ error: { message: "點數已變更，請重新預覽並確認", code: "stale_quote" } }, { status: 409 });
-    }
-    if (balance < cost) {
-      return NextResponse.json(
-        {
-          error: {
-            message: `點數不足：這次需要 ${cost} 點，你目前有 ${balance} 點。到「帳號」頁升級方案或請管理員加點。`,
-            code: "insufficient_credits",
-          },
-          needCredits: true,
-          cost,
-          balance,
-        },
-        { status: 402 }
-      );
-    }
-
     const payload = {} as Record<string, unknown>;
     for (const key of ALLOWED) {
       if (body[key] !== undefined) payload[key] = body[key];
@@ -126,11 +100,34 @@ export async function POST(req: NextRequest) {
     if (cappedRefs.length === 1) payload.image = cappedRefs[0];
     else if (cappedRefs.length > 1) payload.image = cappedRefs;
 
+    if(!payload.size && /seedream-5/i.test(String(body.model))) payload.size=isLayers?"2K":"2048x2048";
+    const retail = {size: String(payload.size ?? ""), references:cappedRefs.length, imageCount:isLayers ? MAX_LAYER_OUTPUTS : Number(body.n)||1};
+    const cost = await creditCost({kind:"image", model:String(body.model), ...retail});
+    if(isLayers && body.confirmedMaxCredits !== cost) throw new SirayaApiError(409,"請確認圖層分離最高預扣點數後再生成");
+    const balance = await getBalance(user.id);
+    const confirmedCredits = req.headers.get("x-blue-wing-expected-credits");
+    if (confirmedCredits !== null && (!/^\d+$/.test(confirmedCredits) || Number(confirmedCredits) !== cost)) {
+      return NextResponse.json({ error: { message: "點數已變更，請重新預覽並確認", code: "stale_quote" } }, { status: 409 });
+    }
+    if (balance < cost) {
+      return NextResponse.json(
+        {
+          error: {
+            message: `點數不足：這次需要 ${cost} 點，你目前有 ${balance} 點。到「帳號」頁升級方案或請管理員加點。`,
+            code: "insufficient_credits",
+          },
+          needCredits: true,
+          cost,
+          balance,
+        },
+        { status: 402 }
+      );
+    }
+
     if(isLayers){
       if(refs.length!==1)throw new SirayaApiError(400,"圖層分離需選擇一張原圖");
       validateLayerInput(refs[0]);
       payload.size ??= "2K";payload.output_format="png";delete payload.n;
-      const unitCost=cost/MAX_LAYER_OUTPUTS;
       const {result}=await paidCall(user.id,cost,"image_layers",String(body.model),async(chargeId)=>{
         const json=await createImage(applyWatermarkDefaults(payload as unknown as ImageGenerationRequest,"image"));
         const layers=parseLayerResponse(json?.data);
@@ -138,11 +135,12 @@ export async function POST(req: NextRequest) {
           layer.url=await persistGeneratedMedia(layer.url,{userId:user.id,kind:"image"});
           if(!layer.url.startsWith('/api/media/'))throw new SirayaApiError(502,"圖層儲存失敗，已取消本次扣點，請稍後重試");
         }
-        const creditsSpent=layers.length*unitCost;
-        const creditsRefunded=await settleCharge(user.id,chargeId,creditsSpent);
+        const settlement=await settleRetailReceipt(user.id,chargeId,json,layers.length);
+        if(settlement.credits===null)throw new SirayaApiError(502,"生成失敗，沒有取得可用圖片");
+        const creditsSpent=settlement.credits,creditsRefunded=settlement.refunded;
         const layerSetId=await saveLayerSet(user.id,String(body.model),String(body.prompt??''),layers,creditsSpent);
         return {layers,layerSetId,creditsSpent,creditsRefunded,created:json.created??null,cost:json.cost,usage:json.usage};
-      },{chargedCredits:r=>r.creditsSpent});
+      },{retail,chargedCredits:r=>r.creditsSpent});
       return NextResponse.json({...result,images:result.layers.map(l=>({url:l.url})),reservedCredits:cost,creditsBalance:await getBalance(user.id)});
     }
 
@@ -150,7 +148,7 @@ export async function POST(req: NextRequest) {
     const { result: json, chargeId } = await paidCall(
       user.id, cost, "image", String(body.model),
       () => createImage(applyWatermarkDefaults(payload as unknown as ImageGenerationRequest, "image")),
-      { units: Number(body.n) || 1 }
+      { retail, units: Number(body.n) || 1 }
     );
     try {
       const requestedCount=Number(body.n)||1;
@@ -173,12 +171,12 @@ export async function POST(req: NextRequest) {
           await recordGeneration(user.id, { kind: "image", model: String(body.model), prompt: String(body.prompt), url: im.url, durationMs: Date.now() - startedAt });
         }
       }
-      const creditsSpent=cost*images.length/requestedCount;
-      // Reserve the requested batch, then refund only undelivered outputs.
-      // Persist and record first so failed delivery still gets a full refund.
-      const creditsRefunded=images.length<requestedCount?await settleCharge(user.id,chargeId,creditsSpent):0;
+      const settlement=await settleRetailReceipt(user.id,chargeId,json,images.length);
+      const spentLegacy=Math.ceil(cost*images.length/requestedCount);
+      const creditsSpent=settlement.metered?settlement.credits:spentLegacy;
+      const creditsRefunded=settlement.metered?settlement.refunded:images.length<requestedCount?await settleCharge(user.id,chargeId,spentLegacy):0;
       return NextResponse.json({images,created:json?.created??null,usage:json?.usage??null,
-        requestedCount,deliveredCount:images.length,creditsSpent,creditsRefunded,
+        reservedCredits:cost,billingStatus:creditsSpent===null?"pending":"settled",requestedCount,deliveredCount:images.length,creditsSpent,creditsRefunded,
         creditsBalance:await getBalance(user.id)});
     } catch (err) {
       await refundCharge(user.id, chargeId);
