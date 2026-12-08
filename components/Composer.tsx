@@ -1,5 +1,6 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import styles from "./Composer.module.css";
 import { studioDesignCopy } from "@/lib/i18n/studioDesign";
@@ -14,6 +15,9 @@ import { modelLabel } from "@/lib/modelLabel";
 import { currentGeminiTextModel } from "@/lib/geminiTextModels";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { tappedMention, typedMention, type PromptRange } from "@/lib/promptMention";
+import { businessMentionsCopy } from "@/lib/i18n/businessMentions";
+import { useMentionPosition } from "./useMentionPosition";
 import Popover from "./Popover";
 import SettingsPopover from "./SettingsPopover";
 import {
@@ -139,7 +143,9 @@ export default function Composer({
   workbench?: boolean;
 }) {
   const tr = useTr();
-  const design = studioDesignCopy(useLocale());
+  const locale = useLocale();
+  const design = studioDesignCopy(locale);
+  const mentionCopy = businessMentionsCopy(locale);
   const t = useT();
   const modeRouter = useRouter();
   const modeParams = useSearchParams();
@@ -182,7 +188,7 @@ export default function Composer({
   const refInputRef = useRef<HTMLInputElement>(null);
 
   /* ---- @mention: type "@" in the prompt to pick a reference asset inline ---- */
-  const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
+  const [mention, setMention] = useState<PromptRange | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
 
   /* ---- advanced settings (verified real params only — see AdvancedParams.tsx) ---- */
@@ -408,28 +414,30 @@ export default function Composer({
   // instruction through this API; the tag is a plain-text label for your own
   // writing, stripped before the request goes out (see submit()) — it does
   // NOT make the model treat that instruction as applying to that one image.
+  const mentionPosition = useMentionPosition(taRef, mention?.start, prompt);
   const mentionMatches = useMemo(() => {
     if (!mention) return [];
     const q = mention.query.toLowerCase();
-    return refs.filter((r) => r.name.toLowerCase().includes(q));
-  }, [mention, refs]);
+    return refs.filter((r, index) => r.name.toLowerCase().includes(q) || `${mentionCopy.image} ${index + 1}`.toLowerCase().includes(q));
+  }, [mention, refs, mentionCopy.image]);
 
   /** Inserts "@AssetName" — tagging one of the already-added references —
    *  at the mention's position in the prompt. */
+  const finishInsertion = (next: string, cursor: number) => {
+    flushSync(() => { setPrompt(next); setMention(null); setMentionIndex(0); });
+    taRef.current?.focus({ preventScroll: true });
+    taRef.current?.setSelectionRange(cursor, cursor);
+  };
+
   const pickMention = (a: RefAsset) => {
-    if (!mention) return;
+    const start = taRef.current?.selectionStart ?? prompt.length;
+    const range = mention ?? { start, end: taRef.current?.selectionEnd ?? start };
     const tag = mentionTagFor(a.name);
-    const before = prompt.slice(0, mention.start);
-    const after = prompt.slice(mention.start + 1 + mention.query.length);
-    const next = `${before}@${tag} ${after}`;
-    setPrompt(next);
-    setMention(null);
-    setMentionIndex(0);
-    const cursor = before.length + tag.length + 2;
-    requestAnimationFrame(() => {
-      taRef.current?.focus();
-      taRef.current?.setSelectionRange(cursor, cursor);
-    });
+    const before = prompt.slice(0, range.start);
+    const after = prompt.slice(range.end);
+    const gap = /^[ \t]/.test(after) ? "" : " ";
+    const next = `${before}@${tag}${gap}${after}`;
+    finishInsertion(next, before.length + tag.length + 2);
   };
 
   /** "全部標註" — insert a tag for every added reference at once. */
@@ -437,16 +445,9 @@ export default function Composer({
     if (!mention || !mentionMatches.length) return;
     const tags = mentionMatches.map((a) => `@${mentionTagFor(a.name)}`).join(" ");
     const before = prompt.slice(0, mention.start);
-    const after = prompt.slice(mention.start + 1 + mention.query.length);
+    const after = prompt.slice(mention.end);
     const next = `${before}${tags} ${after}`;
-    setPrompt(next);
-    setMention(null);
-    setMentionIndex(0);
-    const cursor = before.length + tags.length + 1;
-    requestAnimationFrame(() => {
-      taRef.current?.focus();
-      taRef.current?.setSelectionRange(cursor, cursor);
-    });
+    finishInsertion(next, before.length + tags.length + 1);
   };
 
   const handlePromptChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -457,18 +458,14 @@ export default function Composer({
       if (mention) setMention(null);
       return;
     }
-    const before = val.slice(0, pos);
-    const m = before.match(/(?:^|\s)@([^\s@]{0,40})$/);
-    if (m) {
-      setMention({ query: m[1], start: pos - m[1].length - 1 });
-      setMentionIndex(0);
-    } else if (mention) {
-      setMention(null);
-    }
+    if (e.nativeEvent instanceof InputEvent && e.nativeEvent.isComposing) { setMention(null); return; }
+    setMention(typedMention(val, pos));
+    setMentionIndex(0);
   };
 
   const selectModelFunction = (id:string, requested?:string) => {
     const next = modelFunctionSelection(modeParams.toString(), mode, id, requested);
+    setMention(null);
     setSelection({id:next.model,source:`${mode}:${next.model}`});
     setImageEdits({source:`${mode}:${next.model}`,model:next.model,values:{}});
     setRefs([]); setFrameReset(value => value + 1); setProviderSelection({model:"",operation:"",ids:[]});
@@ -567,10 +564,14 @@ export default function Composer({
       <div data-composer-body className="relative flex min-h-0 flex-auto flex-col gap-3 px-4 pt-4">
         {canUseRefs && !isFramePair && (
           <div className="relative flex w-full min-w-0 shrink-0 flex-wrap items-start gap-3 pb-1">
-            {refs.map((r) => (
+            {refs.map((r, index) => (
               <div key={r.id} className="relative h-[82px] w-[82px] overflow-hidden rounded-lg border border-[#454545]">
-                {/* eslint-disable-next-line @next/next/no-img-element -- authenticated proxy stream */}
-                <img src={r.src} alt={tr(r.name)} className="h-full w-full object-cover" />
+                <button type="button" className="relative h-full w-full" aria-label={`${mentionCopy.quick} · ${mentionCopy.image} ${index + 1} · ${r.name}`}
+                  onMouseDown={event => event.preventDefault()} onClick={() => pickMention(r)}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- authenticated proxy stream */}
+                  <img src={r.src} alt="" className="h-full w-full object-cover" />
+                  <span className="absolute inset-x-0 bottom-0 bg-black/70 py-1 text-[11px] text-white">{mentionCopy.image} {index + 1}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setRefs((cur) => cur.filter((x) => x.id !== r.id))}
@@ -671,14 +672,27 @@ export default function Composer({
           </div>
         )}
 
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setMention(null);
+        }}>
           <textarea
             aria-label={mode === "video" || mode === "image" ? design.prompt : design.textTitle}
             ref={taRef}
             value={prompt}
             maxLength={klingModel ? 2500 : undefined}
             onChange={handlePromptChange}
+            onClick={event => {
+              const area = event.currentTarget;
+              if (canUseRefs && area.selectionStart === area.selectionEnd) {
+                setMention(tappedMention(prompt, area.selectionStart, refs.map(asset => mentionTagFor(asset.name))));
+                setMentionIndex(0);
+              }
+            }}
+            onCompositionEnd={event => {
+              if (canUseRefs) { setMention(typedMention(event.currentTarget.value, event.currentTarget.selectionStart)); setMentionIndex(0); }
+            }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (mention && e.key === "Escape") {
                 e.preventDefault();
                 setMention(null);
@@ -708,9 +722,8 @@ export default function Composer({
               }
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
             }}
-            onBlur={() => {
-              // let a mousedown on the dropdown register before it disappears
-              setTimeout(() => setMention(null), 120);
+            onKeyUp={event => {
+              if (mention && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) setMention(null);
             }}
             placeholder={canUseRefs && refs.length > 0 ? tr("{p}（可打 @ 標記素材）", { p: tr(PLACEHOLDER[mode]) }) : tr(PLACEHOLDER[mode])}
             rows={isExpanded ? 8 : 3}
@@ -727,11 +740,7 @@ export default function Composer({
           {klingModel && prompt.length > 2500 ? <p role="alert" className="mt-2 text-xs leading-5 text-[#f0b7a2]">{klingText.promptLimit}</p> : null}
 
           {mention && (
-            // Opens upward (bottom-full), same as every other popover anchored to
-            // this bottom-docked composer (see 素材 picker / Popover.tsx below) —
-            // opening downward here used to get clipped by the viewport's bottom
-            // edge, which made items near the edge hard to actually click.
-            <div className={`bw-menu z-40 max-h-[280px] overflow-y-auto p-1.5 ${workbench ? "relative mt-2 w-full" : "absolute bottom-full left-0 mb-1.5 w-[290px]"}`}>
+            <div style={mentionPosition} className="bw-menu absolute z-40 w-[280px] max-w-full overflow-y-auto overscroll-contain p-1.5">
               <div className="sticky top-0 z-10 -m-1.5 mb-1 flex items-center justify-between bg-[#1a1a1a] px-2.5 py-1.5">
                 <span className="text-[11px] text-[#8a8a8a]">{tr("標記已加入的素材")}</span>
                 <div className="flex items-center gap-2">
@@ -760,20 +769,15 @@ export default function Composer({
                   // avoid the textarea's onBlur firing before the click registers
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pickMention(a)}
-                  className={`bw-menu-item ${i === mentionIndex ? "bg-[#242424]" : ""}`}
+                  className={`bw-menu-item min-h-11 ${i === mentionIndex ? "bg-[#242424]" : ""}`}
                 >
                   <span className="grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-md bg-[#242424]">
                     {/* eslint-disable-next-line @next/next/no-img-element -- authenticated proxy stream */}
                     <img src={a.src} alt="" className="h-full w-full object-cover" />
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[12.5px]">{tr(a.name)}</span>
+                  <span className="min-w-0 flex-1 truncate text-[12.5px]">{mentionCopy.image} {refs.indexOf(a) + 1} · {a.name}</span>
                 </button>
               ))}
-              {refs.length > 0 && (
-                <p className="mt-1 px-2.5 pb-0.5 text-[10px] leading-relaxed text-[#6d6d6d]">
-                  {tr("標記只是方便你自己書寫辨識。@名稱 本身模型看不懂——想讓模型正確分辨每張圖的用途，實測有效的寫法是先用文字描述每張圖，再說怎麼處理，例如：「圖1是⋯⋯，圖2是⋯⋯，請用圖1的形狀、圖2的顏色」")}
-                </p>
-              )}
             </div>
           )}
         </div>
