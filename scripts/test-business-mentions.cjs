@@ -8,6 +8,11 @@ function load(file) {
 const { allocateMention, resolveMentionPrompt } = load('lib/businessMentions.ts');
 const { selectBusinessModel, businessStudioHref, parseBusinessStudioLocation } = load('lib/businessStudio.ts');
 const refs = [{ key: 'local:1', name: '人物.png', type: 'image' }, { key: 'provider:two', name: '人物.jpg', type: 'image' }];
+const { typedMention, tappedMention } = load('lib/promptMention.ts');
+assert.deepEqual(typedMention('開場：＠白', 5), { start: 3, end: 5, query: '白' });
+assert.equal(typedMention('contact@example.com', 19), null);
+assert.deepEqual(tappedMention('由@白素貞 入場', 3, ['白素', '白素貞']), { start: 1, end: 5, query: '' });
+assert.deepEqual(tappedMention('拍攝 @人物_2。', 5, ['人物', '人物_2']), { start: 3, end: 8, query: '' });
 const bindings = {};
 for (const ref of refs) bindings[allocateMention(ref, bindings)] = ref.key;
 assert.deepEqual(bindings, { 人物: 'local:1', 人物_2: 'provider:two' });

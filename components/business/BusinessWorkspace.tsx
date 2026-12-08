@@ -733,13 +733,18 @@ export default function BusinessWorkspace() {
     : seedanceAutoDuration ? -1 : selected?.secondsOptions?.length && !selected.secondsOptions.includes(seconds) ? selected.defaultSeconds ?? selected.secondsOptions[0] : Math.max(selected?.minSeconds ?? 2, Math.min(seconds, selected?.maxSeconds ?? 30));
   const supportsAudioAtResolution = !selected?.nativeAudioResolutions || selected.nativeAudioResolutions.includes(selectedResolution);
   const referenceLimit = selected?.seedance?.references.image ?? selected?.maxReferenceImages ?? 4;
-  const selectedReferenceKeys = new Set([
-    ...assetIds.map(id => `local:${id}`),
-    ...personalVideoIds.map(id => `local:${id}`),
-    ...imageBusinessAssets.map(asset => `business:${asset.uploadId}`),
-    ...providerAssets.map(asset => `provider:${asset.id}`),
-  ]);
   const wanPersonal = selected?.dedicatedVideo?.supportsPersonalReferences === true;
+  const selectedMentions: MentionCandidate[] = [
+    ...assetIds.map(id => ({ key: `local:${id}`, localId: id, name: assets.find(item => item.id === id)?.name ?? `image_${id}`, type: "image" as const, src: `/api/assets/${id}/raw` })),
+    ...personalVideoIds.map(id => ({ key: `local:${id}`, localId: id, name: personalVideos.find(item => item.id === id)?.name ?? `video_${id}`, type: "video" as const })),
+    ...imageBusinessAssets.map(asset => ({ key: `business:${asset.uploadId}`, name: asset.name, type: asset.type, asset,
+      src: asset.type === "image" ? `/api/business/provider-assets/uploads/${encodeURIComponent(asset.uploadId!)}/preview` : undefined })),
+    ...providerAssets.map(asset => ({ key: `provider:${asset.id}`, name: asset.name, type: asset.type, asset,
+      src: asset.type === "image" ? `/api/business/provider-assets/${encodeURIComponent(asset.id)}/preview` : undefined,
+      fallbackSrc: asset.type === "image" && asset.uploadId ? `/api/business/provider-assets/uploads/${encodeURIComponent(asset.uploadId)}/preview` : undefined })),
+  ];
+  const orderedMentions = selected?.seedance || wanPersonal ? orderMentionReferences(selectedMentions, referenceOrder) : selectedMentions;
+  const selectedReferenceKeys = new Set(selectedMentions.map(item => item.key));
   const personalMaxBytes = selected?.dedicatedVideo?.referenceImageRules?.maxBytes ?? 20 * 1024 * 1024;
   const dedicatedReferenceItems = wanPersonal ? orderMentionReferences([
     ...assetIds.map(id => ({ key: `local:${id}`, name: assets.find(asset => asset.id === id)?.name ?? t.references, src: `/api/assets/${id}/raw`, source: "personal" as const })),
@@ -879,7 +884,7 @@ export default function BusinessWorkspace() {
               </div>}
               {kind === "video" && selectedReferenceKeys.size > 0 && <span className={studio.referenceCount}>{s.selectedReferences} · {selectedReferenceKeys.size}</span>}
             </div>}
-            <BusinessPrompt value={prompt} onChange={setPrompt} maxLength={promptLimit} label={t.prompt} placeholder={t.promptPlaceholder} note={t.keyWarning} assets={assets} mode={!selected?.supportsReferences ? "none" : selected.seedance ? "seedance" : wanPersonal ? "native-with-personal" : selected.dedicatedVideo ? "native" : "image"} personalMaxBytes={wanPersonal ? personalMaxBytes : undefined} includeVideo={showWanVideos && dedicatedMode !== "image-to-video" && dedicatedMode !== "first-last-frame"} onPick={pickMention} selectedKeys={selectedReferenceKeys} selectedProviderAssets={providerAssets} />
+            <BusinessPrompt value={prompt} onChange={setPrompt} maxLength={promptLimit} label={t.prompt} placeholder={t.promptPlaceholder} note={t.keyWarning} assets={assets} mode={!selected?.supportsReferences ? "none" : selected.seedance ? "seedance" : wanPersonal ? "native-with-personal" : selected.dedicatedVideo ? "native" : "image"} personalMaxBytes={wanPersonal ? personalMaxBytes : undefined} includeVideo={showWanVideos && dedicatedMode !== "image-to-video" && dedicatedMode !== "first-last-frame"} onPick={pickMention} attached={orderedMentions} boundTags={() => Object.keys(mentionBindings.current)} tagFor={candidate => allocateMention({ ...candidate, type: candidate.type ?? "image" }, mentionBindings.current)} selectedKeys={selectedReferenceKeys} selectedProviderAssets={providerAssets} />
             {!modelsLoading && !selectedModels.length && <button className={styles.small} type="button" onClick={loadModels}>{t.refresh}</button>}
             {!modelsLoading && modelId && !selected && <p className={styles.warning} role="alert">{s.modelUnavailable}</p>}
             <div className={studio.coreControls}>

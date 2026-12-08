@@ -20,6 +20,12 @@ try {
   git(main, 'add', 'README.md'); git(main, 'commit', '-m', 'local fixture');
   git(main, 'remote', 'add', 'origin', bare); git(main, 'push', '-u', 'origin', 'main');
   git(main, 'worktree', 'add', '-b', 'agent/claude', claude, 'main');
+  const linked=path.join(base,'feature','blue-wing');
+  git(main,'worktree','add','--detach',linked,'HEAD');
+  assert.ok(check({cwd:linked}).paths.includes(git(main,'rev-parse','--show-toplevel')));
+  fs.writeFileSync(path.join(linked,'unexpected.ts'),'export {};');
+  assert.throws(()=>check({cwd:linked}),/未追蹤/);
+  fs.unlinkSync(path.join(linked,'unexpected.ts'));
   const first = git(main, 'rev-parse', 'HEAD');
   assert.equal(check({ cwd: main }).head, first);
   assert.equal(check({ cwd: claude }).head, first);

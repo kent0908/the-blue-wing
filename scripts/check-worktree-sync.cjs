@@ -61,8 +61,14 @@ function check({ cwd = process.cwd(), prePush = false, remote = 'origin', input 
     }
   }
   const found = worktrees(current);
+  // Linked feature checkouts may also be named blue-wing. Git identifies
+  // the primary checkout by its common .git directory. The publishing
+  // checkout and the Claude checkout are still checked independently.
+  const common = git(current,['rev-parse','--path-format=absolute','--git-common-dir']).trim();
+  if(path.basename(common)!=='.git')stop('無法辨識主要工作目錄的 Git 資料夾。');
+  const primary=fs.realpathSync(path.dirname(common));
   const required = ['blue-wing', 'blue-wing-claude'].map(name => {
-    const matches = found.filter(w => path.basename(w.path.replace(/\\/g, '/')) === name);
+    const matches = found.filter(w => path.basename(w.path.replace(/\\/g, '/')) === name && (name !== 'blue-wing' || fs.realpathSync(w.path) === primary));
     if (matches.length !== 1) stop(`找不到唯一的必要工作目錄 ${name}；請確認 git worktree list。`);
     return matches[0].path;
   });

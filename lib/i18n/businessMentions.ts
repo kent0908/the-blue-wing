@@ -1,7 +1,7 @@
 import type { Locale } from "./locale";
 import { simplifyChinese } from "./simplifyChinese";
 const zh = {
-  audio: "音訊",
+  audio: "音訊", image: "圖片", quick: "點素材插入提示詞",
   hint: "輸入 @ 可搜尋參考圖", add: "插入參考圖", list: "選擇參考圖", search: "搜尋圖片名稱", close: "關閉圖片選擇器",
   loading: "正在載入圖片…", empty: "素材庫還沒有可用的圖片。", noMatches: "找不到符合的圖片。",
   error: "部分圖片暫時無法載入。", retry: "重新載入", selected: "已加入", reviewed: "SIRAYA 素材",
@@ -13,7 +13,7 @@ const zh = {
 };
 type Copy = { [K in keyof typeof zh]: string };
 const en: Copy = {
-  audio: "Audio",
+  audio: "Audio", image: "Image", quick: "Tap a reference to insert it",
   hint: "Type @ to find a reference", add: "Insert reference image", list: "Choose a reference image", search: "Search by image name", close: "Close image picker",
   loading: "Loading images…", empty: "No images available in your library.", noMatches: "No images match your search.",
   error: "Some images could not load.", retry: "Reload", selected: "Added", reviewed: "SIRAYA asset",
@@ -24,7 +24,7 @@ const en: Copy = {
   mediaMissing: "A tagged reference was removed. Select it again or delete its tag.", mediaLimit: "This mode cannot accept more references. Check the reference limit and generation mode.", video: "Video",
 };
 const ja: Copy = {
-  audio: "音声",
+  audio: "音声", image: "画像", quick: "素材をタップして挿入",
   hint: "@ で参照画像を検索", add: "参照画像を挿入", list: "参照画像を選ぶ", search: "画像名で検索", close: "画像選択を閉じる",
   loading: "画像を読み込み中…", empty: "ライブラリに使用できる画像がありません。", noMatches: "検索条件に合う画像がありません。",
   error: "一部の画像を読み込めませんでした。", retry: "再読み込み", selected: "追加済み", reviewed: "SIRAYA 素材",

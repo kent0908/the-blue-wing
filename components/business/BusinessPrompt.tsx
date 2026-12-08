@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import Image from "next/image";
 import { useLocale } from "@/lib/i18n/client";
 import { businessMentionsCopy } from "@/lib/i18n/businessMentions";
 import { WAN3_REFERENCE_VIDEO_MAX_BYTES, wan3ReferenceVideoExtension } from "@/lib/businessWan3";
 import type { BusinessAsset } from "./types";
 import type { BusinessAssetRecord } from "./BusinessAssets";
+import { typedMention, tappedMention } from "@/lib/promptMention";
+import { useMentionPosition } from "../useMentionPosition";
 import styles from "./Business.module.css";
 import picker from "./BusinessPrompt.module.css";
 
@@ -32,6 +35,9 @@ interface Props {
   mode: "none" | "local" | "image" | "seedance" | "native" | "native-with-personal";
   personalMaxBytes?: number;
   includeVideo?: boolean;
+  attached: MentionCandidate[];
+  boundTags: () => string[];
+  tagFor: (candidate: MentionCandidate) => string;
   selectedKeys?: ReadonlySet<string>;
   selectedProviderAssets?: BusinessAssetRecord[];
   onPick: (candidate: MentionCandidate) => string | null;
@@ -108,16 +114,6 @@ function listCandidates(
   return [...candidates.values()];
 }
 
-function findMention(value: string, caret: number): Mention | null {
-  const text = value.slice(0, caret);
-  const match = /[@＠]([^\s@＠，。！？、；：]*)$/u.exec(text);
-  if (!match) return null;
-  const before = text.slice(0, match.index);
-  // Allow the marker next to CJK text while leaving addresses such as name@host alone.
-  if (before && !/[\s\p{P}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]$/u.test(before)) return null;
-  return { start: match.index, end: caret, query: match[1], from: "typing" };
-}
-
 function PictureIcon() {
   return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
     <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
@@ -159,8 +155,10 @@ export default function BusinessPrompt(props: Props) {
   const opened = mention !== null && mode !== "none";
   const manual = mention?.from === "button";
 
+  const browse = opened && (manual || props.attached.length === 0);
+  const position = useMentionPosition(input, opened && !manual ? mention.start : undefined, props.value);
   useEffect(() => {
-    if (!opened) return;
+    if (!browse) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function load<T>(url: string, key: string, apply: (values: T[]) => void) {
@@ -179,7 +177,7 @@ export default function BusinessPrompt(props: Props) {
     ];
     void Promise.all(requests).then(() => { if (!signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [opened, mode, retry, props.includeVideo]);
+  }, [browse, mode, retry, props.includeVideo]);
 
   useEffect(() => {
     if (!opened) return;
@@ -198,8 +196,15 @@ export default function BusinessPrompt(props: Props) {
   const images = local ?? props.assets;
   const providerAssets = [...(props.selectedProviderAssets ?? []), ...reviewed];
   const availableUploads = mode === "seedance" && loading ? [] : uploads;
-  const candidates = opened ? listCandidates(mode, props.includeVideo ? [...images, ...localVideos] : images, availableUploads, providerAssets, props.personalMaxBytes, props.includeVideo) : [];
-  const matches = query ? candidates.filter(candidate => candidate.name.normalize("NFKC").toLocaleLowerCase(locale).includes(query)) : candidates;
+  const library = browse ? listCandidates(mode, props.includeVideo ? [...images, ...localVideos] : images, availableUploads, providerAssets, props.personalMaxBytes, props.includeVideo) : [];
+  const counts = { image: 0, video: 0, audio: 0 };
+  const labels = new Map(props.attached.map(asset => {
+    const type = asset.type ?? "image";
+    return [asset.key, `${t[type]} ${++counts[type]}`];
+  }));
+  const candidates = [...props.attached, ...library.filter(item => !labels.has(item.key))];
+  const matches = query ? candidates.filter(candidate => [candidate.name, labels.get(candidate.key) ?? ""].some(text =>
+    text.normalize("NFKC").toLocaleLowerCase(locale).includes(query))) : candidates;
   const activeIndex = matches.findIndex(candidate => candidate.key === activeKey);
   const activeId = activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined;
 
@@ -208,8 +213,8 @@ export default function BusinessPrompt(props: Props) {
   }, [opened, activeId]);
 
   function updateMention(next: Mention | null) {
-    if (!opened && next) {
-      setLoading(true);
+    if (next && (!opened || (next.from === "button" && !manual))) {
+      setLoading(next.from === "button" || props.attached.length === 0);
       setError(false);
       setLocal(null);
       setUploads([]);
@@ -220,8 +225,12 @@ export default function BusinessPrompt(props: Props) {
     setSelectionError(null);
   }
 
+  function asTyped(range: ReturnType<typeof typedMention>): Mention | null {
+    return range ? { ...range, from: "typing" } : null;
+  }
+
   function track(value: string, caret: number) {
-    if (mode !== "none") updateMention(findMention(value, caret));
+    if (mode !== "none") updateMention(asTyped(typedMention(value, caret)));
   }
 
   function close() {
@@ -230,23 +239,24 @@ export default function BusinessPrompt(props: Props) {
   }
 
   function choose(candidate: MentionCandidate) {
-    if (!mention) return;
-    const before = props.value.slice(0, mention.start);
-    const after = props.value.slice(mention.end);
-    const prefix = manual && /[\p{L}\p{N}_@＠-]$/u.test(before) ? " " : "";
+    const start = input.current?.selectionStart ?? props.value.length;
+    const range = mention ?? { start, end: input.current?.selectionEnd ?? start };
+    const before = props.value.slice(0, range.start);
+    const after = props.value.slice(range.end);
+    const prefix = (manual || !mention) && /[\p{L}\p{N}_@＠-]$/u.test(before) ? " " : "";
     const hasGap = /^[ \t]/.test(after);
-    // Reserve space before onPick attaches the reference as well as allocating its tag.
-    if (before.length + after.length + prefix.length + 64 > props.maxLength) { setSelectionError("tooLong"); return; }
+    const tagLength = props.tagFor(candidate).length;
+    if (before.length + after.length + prefix.length + 1 + tagLength + Number(!hasGap) > props.maxLength) { setSelectionError("tooLong"); return; }
     const tag = props.onPick(candidate);
     if (!tag) { setSelectionError("limit"); return; }
     const insertion = `${prefix}@${tag}${hasGap ? "" : " "}`;
-    props.onChange(before + insertion + after);
-    const caret = before.length + insertion.length + (hasGap ? 1 : 0);
-    updateMention(null);
-    requestAnimationFrame(() => {
-      input.current?.focus({ preventScroll: true });
-      input.current?.setSelectionRange(caret, caret);
+    flushSync(() => {
+      props.onChange(before + insertion + after);
+      updateMention(null);
     });
+    const caret = before.length + insertion.length + (hasGap ? 1 : 0);
+    input.current?.focus({ preventScroll: true });
+    input.current?.setSelectionRange(caret, caret);
   }
 
   function handleNavigation(event: KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>) {
@@ -265,7 +275,7 @@ export default function BusinessPrompt(props: Props) {
     setActiveKey(matches[next].key);
   }
 
-  return <div className={styles.field} ref={field}
+  return <div className={`${styles.field} ${picker.field}`} ref={field}
     onBlur={event => {
       if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) updateMention(null);
     }}
@@ -276,6 +286,14 @@ export default function BusinessPrompt(props: Props) {
       }
     }}>
     <label htmlFor={id}>{props.label}</label>
+    {mode !== "none" && props.attached.length > 0 && <div className={picker.strip} aria-label={t.quick} role="group">
+      {props.attached.map(asset => <button key={asset.key} type="button" className={picker.tile}
+        title={`${t.quick} · ${asset.name}`} aria-label={`${t.quick} · ${labels.get(asset.key)} · ${asset.name}`}
+        onMouseDown={event => event.preventDefault()} onClick={() => choose(asset)}>
+        <Thumbnail key={asset.src} src={asset.src} fallbackSrc={asset.fallbackSrc} type={asset.type} />
+        <span>{labels.get(asset.key)}</span>
+      </button>)}
+    </div>}
     <textarea id={id} ref={input} required value={props.value} maxLength={props.maxLength} placeholder={props.placeholder}
       aria-describedby={`${id}-note`} aria-autocomplete={mode === "none" ? undefined : "list"}
       aria-controls={opened ? listId : undefined} aria-activedescendant={opened ? activeId : undefined}
@@ -285,7 +303,13 @@ export default function BusinessPrompt(props: Props) {
       }}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={event => { composing.current = false; track(event.currentTarget.value, event.currentTarget.selectionStart); }}
-      onClick={event => track(props.value, event.currentTarget.selectionStart)} onKeyDown={handleNavigation} />
+      onClick={event => {
+        const area = event.currentTarget;
+        if (mode !== "none" && area.selectionStart === area.selectionEnd)
+          updateMention(asTyped(tappedMention(props.value, area.selectionStart, props.boundTags())));
+      }} onKeyDown={handleNavigation} onKeyUp={event => {
+        if (mention && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) updateMention(null);
+      }} />
     {mode !== "none" && <>
       <div className={picker.tools}>
         <button type="button" className={picker.trigger} aria-expanded={opened} aria-controls={opened ? listId : undefined} onClick={() => {
@@ -295,10 +319,10 @@ export default function BusinessPrompt(props: Props) {
           const pending = opened && mention?.from === "typing" ? mention : { start, end, query: "" };
           updateMention({ ...pending, from: "button" });
         }}><span aria-hidden="true">@</span>{t.add}</button>
-        <span className={picker.hint}>{t.hint}</span>
+        <span className={picker.hint}>{props.attached.length ? t.quick : t.hint}</span>
       </div>
-      {opened && <div className={picker.panel}>
-        <div className={picker.header}>
+      {opened && <div className={`${picker.panel} ${manual ? "" : picker.popup}`} style={manual ? undefined : position}>
+        {manual && <><div className={picker.header}>
           <strong>{t.list}</strong>
           <button type="button" className={picker.close} aria-label={t.close} onClick={close}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="m4 4 8 8m0-8-8 8" /></svg>
@@ -314,20 +338,19 @@ export default function BusinessPrompt(props: Props) {
           }}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; }}
-          onKeyDown={handleNavigation} />
+          onKeyDown={handleNavigation} /></>}
         {loading && !matches.length && <p className={picker.notice} role="status">{t.loading}</p>}
         {error && <div className={picker.status}><span role="status">{t.error}</span><button type="button" onClick={() => {
           setLoading(true); setError(false); setRetry(value => value + 1);
         }}>{t.retry}</button></div>}
-        {selectionError && <p className={picker.notice} role="alert">{t[selectionError]}</p>}
         <div id={listId} className={picker.list} role="listbox" aria-label={t.list} aria-busy={loading && !matches.length}>
           {matches.map((candidate, position) => <button type="button" role="option" tabIndex={-1}
             aria-selected={position === activeIndex} id={`${id}-option-${position}`} key={candidate.key}
             className={picker.option} onMouseDown={event => event.preventDefault()} onClick={() => choose(candidate)}>
             <Thumbnail key={`${candidate.src}|${candidate.fallbackSrc}`} src={candidate.src} fallbackSrc={candidate.fallbackSrc} type={candidate.type} />
             <span className={picker.identity}>
-              <span className={picker.name} title={candidate.name}>{candidate.name}</span>
-              <small>{candidate.type && candidate.type !== "image" ? `${t[candidate.type]} · ` : ""}{candidate.localId ? t.personal : candidate.key.startsWith("provider:") ? t.reviewed : t.business}</small>
+              <span className={picker.name} title={candidate.name}>{labels.get(candidate.key) ?? candidate.name}</span>
+              <small>{labels.has(candidate.key) ? candidate.name : ""}{manual || !labels.has(candidate.key) ? <> {labels.has(candidate.key) ? "· " : ""}<span>{candidate.localId ? t.personal : candidate.key.startsWith("provider:") ? t.reviewed : t.business}</span></> : null}</small>
             </span>
             {props.selectedKeys?.has(candidate.key)
               ? <span className={picker.selected}><span aria-hidden="true">✓</span>{t.selected}</span>
@@ -338,6 +361,7 @@ export default function BusinessPrompt(props: Props) {
           <p className={picker.notice} role="status">{candidates.length ? t.noMatches : t.empty}</p>}
       </div>}
     </>}
+    {selectionError && <p className={picker.notice} role="alert">{t[selectionError]}</p>}
     <span id={`${id}-note`} className={styles.note}>{props.value.length.toLocaleString()} / {props.maxLength.toLocaleString()} · {props.note}</span>
   </div>;
 }
