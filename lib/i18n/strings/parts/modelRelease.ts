@@ -1,5 +1,14 @@
 /** Model release copy, shared by visible pages and answer schemas. */
 const rows: readonly (readonly [string, string, string])[] = [
+  ["用首尾幀與混合素材製作短片。","Build a shot from two frames or mixed references.","開始・終了フレームや複数素材から動画を制作。"],
+  ["用 Prime 排入較快的生成流程。","Use Prime when turnaround matters.","納期を優先する場合は Prime を選択。"],
+  ["商務工作室支援文字生成、首幀、首尾幀、混合參照、影片編輯與延伸。選擇 480p、720p 或 1080p，指定 2–45 秒或自動時長。","In Business Studio, generate from text, a first frame, a frame pair or mixed references, or edit and extend a clip. Choose 480p, 720p or 1080p and 2–45 seconds or automatic duration.","ビジネススタジオでテキスト、開始フレーム、開始・終了フレーム、複数素材を使った生成や動画の編集・延長ができます。480p、720p、1080p、長さ2～45秒または自動を選べます。"],
+  ["產品換景、延續單一鏡頭","Product scene changes and continuous shots","商品背景の変更、ワンカットの延長"],
+  ["超過 1080p 的輸出","Delivery above 1080p","1080pを超える出力"],
+  ["HappyWan 和 Prime 如何選？","When should I choose Prime?","Prime はどんな時に選びますか？"],
+  ["兩款提供相同的輸入與輸出設定。先用標準版試鏡；趕交件可選原廠定位較快的 Prime，實際等待時間依佇列而異。","Both offer the same inputs and outputs. Try the standard model for drafts. The provider positions Prime for faster completion; queue times vary.","入出力設定は共通です。試作は標準版から始め、納期を優先する場合は高速版の Prime を選べます。待ち時間は混雑状況によります。"],
+  ["可以加入幾個素材？如何計費？","How many references can I use and how is video billed?","参照素材の上限と動画の課金方法は？"],
+  ["本站混合參照最多 16 張圖片、5 段影片及 5 段音訊。影音每段 2–15 秒，每類合計最多 45 秒。含影片參照時，供應商計入輸入與輸出片長。下載供應商原始結果請在 24 小時內完成。","Mixed references in this studio allow 16 images, 5 videos and 5 audio files. Each clip or audio file is 2–15 seconds, with 45 seconds total per type. Input video and output duration are both billable. Download the provider result within 24 hours.","参照は画像16枚、動画5本、音声5件まで。動画・音声は各2～15秒で、種類ごとに合計45秒までです。入力動画と出力動画の両方が課金対象です。配信元の結果は24時間以内にダウンロードしてください。"],
   ["商務工作室 · 自備 Sand AI 金鑰","Business studio · Your Sand AI key","ビジネススタジオ · Sand AI キー持ち込み"],
   ["每行一個鏡頭，批次製作短片。","Turn each line of your shot list into a short clip.","ショットリストの各行から短い動画を一括生成。"],
   ["連接 Sand AI 金鑰後，在商務工作室每行輸入一個鏡頭。每批最多 50 支，每支 5 秒、16:9、1080p。","Connect your Sand AI key and enter one shot per line. Submit up to 50 five-second 16:9 clips in 1080p per batch.","Sand AI キーを接続し、1行に1ショットを入力。1バッチ最大50本、各5秒、16:9、1080pです。"],

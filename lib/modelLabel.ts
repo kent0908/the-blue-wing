@@ -21,6 +21,7 @@ const FAMILY_CASE: Record<string, string> = {
   veo: "Veo",
   seedream: "Seedream",
   seedance: "Seedance",
+  happywan: "HappyWan",
   happyhorse: "Happyhorse",
   wan: "Wan",
   deepseek: "DeepSeek",
@@ -43,7 +44,6 @@ const FAMILY_CASE: Record<string, string> = {
   kimi: "Kimi",
   seed: "Seed",
 };
-
 export function modelLabel(value: string | null | undefined): string {
   const clean = (value ?? "")
     .replace(/siraya[\s._:/-]*/gi, "")
@@ -52,6 +52,7 @@ export function modelLabel(value: string | null | undefined): string {
     .replace(/\s{2,}/g, " ")
     .trim();
   if (!clean) return "模型";
+  if (/^happywan(?:[- ]prime)?$/i.test(clean)) return /prime$/i.test(clean) ? "HappyWan Prime" : "HappyWan";
   if (/^wan3\.0-video(?:-prime)?$/i.test(clean)) return /-prime$/i.test(clean) ? "Wan 3.0 Prime" : "Wan 3.0";
   // Display labels may pass through this formatter more than once.
   if (/^minimax[-\s]+(?:h3(?:[-\s]+max)?|m3)$/i.test(clean)) return /^minimax[-\s]+m3$/i.test(clean) ? "MiniMax M3" : /[-\s]+max$/i.test(clean) ? "MiniMax H3 Max" : "MiniMax H3";

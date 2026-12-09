@@ -9,7 +9,7 @@ const source = fs.readFileSync('components/business/BusinessWorkspace.tsx', 'utf
 const ast = ts.createSourceFile('BusinessWorkspace.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const handlers = {};
 const outputSettings = [];
-const outputSettingNames = ['wan3Capability', 'dedicatedMode', 'wan3Text', 'aspectOptions', 'defaultAspect', 'selectedResolution', 'seedanceAdaptive', 'seedanceVideoDuration', 'seedanceAutoDuration', 'selectedAspect', 'selectedSeconds'];
+const outputSettingNames = ['wan3Capability', 'dedicatedMode', 'wan3Text', 'aspectOptions', 'defaultAspect', 'selectedResolution', 'happyEdit', 'happyAdaptive', 'seedanceAdaptive', 'seedanceVideoDuration', 'seedanceAutoDuration', 'selectedAspect', 'selectedSeconds'];
 let preSubmitErrorsSource;
 function visit(node) {
   if (ts.isVariableDeclaration(node) && ['requestConfirmation', 'submitGeneration', 'saveKey'].includes(node.name.getText(ast)) && ts.isArrowFunction(node.initializer)) handlers[node.name.getText(ast)] = node.initializer.getText(ast);
@@ -314,6 +314,16 @@ function reviewWan3(context) {
     ['image on text model','happyhorse-1.1-t2v',1,()=>{}],
   ]) {const result=dedicatedContext(model,count);configure(result.context);result.context.requestConfirmation(event);assert.equal(result.context.confirmation,null,`${name} cannot open paid confirmation`);assert.equal(result.uuids(),0);assert.equal(result.calls.length,0);}
 
+  for (const model of ['happywan', 'happywan-prime']) {
+    const {context:c} = dedicatedContext(model, 2);
+    Object.assign(c.dedicatedOptions, { mode: 'first-last-frame', seed: '42', promptExtend: true });
+    reviewWan3(c);
+    assert.ok(c.confirmation, model + ' frame pair reaches review');
+    assert.equal(c.confirmation.parameters.model, model);
+    assert.equal(c.confirmation.parameters.businessAssetIds.length, 2);
+    assert.equal(c.confirmation.parameters.seed, undefined);
+    assert.equal(c.confirmation.parameters.prompt_extend, undefined);
+  }
   for (const [model, mode, count, seconds, resolution, aspect] of [
     ['wan3.0-video', 'freestyle', 0, -1, '4k', 'adaptive'],
     ['wan3.0-video-pro', 'image-to-video', 1, 2, '2k', ''],

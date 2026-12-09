@@ -36,5 +36,11 @@ export const BUSINESS_MODEL_PAGES: ModelPage[] = [
     bestFor: [k("文字描述的插畫與場景")], notFor: [k("參考圖編修與透明背景")],
     sourceUrl: "https://docs.siraya.ai/docs/api-reference/generative-model-api/text-to-image/z-image/",
     faqs: [{ question: k("HTTP 200 為什麼不代表圖片生成完成？"), answer: k("HTTP 200 只代表請求收到成功回應。本站仍會檢查成品欄位、下載圖片並保存；若回傳錯誤、缺少圖片或無法保存，工作會顯示失敗原因及請求編號，不會自動重送付費生成。") }] },
+  ...["happywan", "happywan-prime"].map((id): ModelPage => ({
+    slug: id, id, kind: "video", vendor: "Alibaba", workspace: "business", updatedAt: "2026-12-09",
+    tagline: id === "happywan" ? k("用首尾幀與混合素材製作短片。") : k("用 Prime 排入較快的生成流程。"),
+    blurb: k("商務工作室支援文字生成、首幀、首尾幀、混合參照、影片編輯與延伸。選擇 480p、720p 或 1080p，指定 2–45 秒或自動時長。"), bestFor: [k("產品換景、延續單一鏡頭")], notFor: [k("超過 1080p 的輸出")],
+    sourceUrl: "https://docs.siraya.ai/docs/api-reference/generative-model-api/text-to-video/happywan/",
+    faqs: [{ question: k("HappyWan 和 Prime 如何選？"), answer: k("兩款提供相同的輸入與輸出設定。先用標準版試鏡；趕交件可選原廠定位較快的 Prime，實際等待時間依佇列而異。") }, { question: k("可以加入幾個素材？如何計費？"), answer: k("本站混合參照最多 16 張圖片、5 段影片及 5 段音訊。影音每段 2–15 秒，每類合計最多 45 秒。含影片參照時，供應商計入輸入與輸出片長。下載供應商原始結果請在 24 小時內完成。") }],
+  })),
 ];
-

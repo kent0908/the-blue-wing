@@ -7,7 +7,7 @@ import { BusinessError, getBusinessCredential, type BusinessAccount } from "./bu
 import { assertBusinessSeedanceReferences, buildBusinessSeedancePayload, getSeedanceCapability, type BusinessSeedanceCapability, type BusinessSeedanceMode } from "./businessSeedance";
 import { assertBusinessImageParameters, getBusinessImageCapability, type BusinessImageControl } from "./businessImageCapabilities";
 import { buildBusinessModelCatalog } from "./businessModelCatalog";
-import { buildBusinessDedicatedVideoPayload, type BusinessDedicatedVideoCapability } from "./businessDedicatedVideo";
+import { buildBusinessDedicatedVideoPayload, getBusinessDedicatedVideoCapability, type BusinessDedicatedVideoCapability } from "./businessDedicatedVideo";
 import { buildBusinessWan3Payload, getBusinessWan3Capability, isBusinessWan3SpicyModel, WAN3_MAX_REFERENCE_SECONDS, wan3ReferenceVideoExtension } from "./businessWan3";
 import { buildBusinessZImagePayload, type BusinessZImageCapability } from "./businessZImage";
 import { getBusinessProviderAsset, resolveBusinessProviderAssets, type BusinessProviderAssetReference } from "./businessProviderAssets";
@@ -123,7 +123,8 @@ function validateSubmission(value: unknown) {
     parameters.businessAssetIds = parameters.businessAssetIds.map(id => id.toLowerCase());
   }
   if (parameters.businessVideoIds !== undefined) {
-    const capability = getBusinessWan3Capability(parameters.model);
+    const capability = getBusinessWan3Capability(parameters.model) ?? getBusinessDedicatedVideoCapability(parameters.model);
+    if (capability?.family !== "wan3.0" && capability?.family !== "happywan") fail("invalid_reference");
     if (!capability || !Array.isArray(parameters.businessVideoIds) ||
         parameters.businessVideoIds.length > capability.maxReferenceVideos ||
         parameters.businessVideoIds.some(id => typeof id !== "string" || !UUID.test(id))) fail("invalid_reference");
@@ -133,7 +134,8 @@ function validateSubmission(value: unknown) {
     parameters.businessVideoIds = ids;
   }
   if (parameters.personalVideoIds !== undefined) {
-    const capability = getBusinessWan3Capability(parameters.model);
+    const capability = getBusinessWan3Capability(parameters.model) ?? getBusinessDedicatedVideoCapability(parameters.model);
+    if (capability?.family !== "wan3.0" && capability?.family !== "happywan") fail("invalid_reference");
     const imageIds = (parameters.assetIds ?? []) as number[];
     const businessClips = (parameters.businessVideoIds ?? []) as string[];
     const ids = parameters.personalVideoIds;
@@ -142,7 +144,8 @@ function validateSubmission(value: unknown) {
       new Set(ids).size !== ids.length) fail("invalid_reference");
   }
   if (parameters.businessAudioIds !== undefined) {
-    const capability = getBusinessWan3Capability(parameters.model);
+    const capability = getBusinessWan3Capability(parameters.model) ?? getBusinessDedicatedVideoCapability(parameters.model);
+    if (capability?.family !== "wan3.0" && capability?.family !== "happywan") fail("invalid_reference");
     const ids = parameters.businessAudioIds;
     if (!capability || !Array.isArray(ids) || ids.length > capability.maxReferenceAudio ||
       ids.some(id => typeof id !== "string" || !UUID.test(id))) fail("invalid_reference");
@@ -251,6 +254,7 @@ async function normalizedParameters(kind: BusinessKind, parameters: Record<strin
     if (referenceOrder.length !== keys.length || referenceOrder.some(key => !keys.includes(key))) fail("invalid_reference");
     delete adapterParameters.assetIds;
     delete adapterParameters.referenceOrder;
+    delete adapterParameters.businessAssetIds;
     delete adapterParameters.personalVideoIds;
     delete adapterParameters.businessVideoIds;
     delete adapterParameters.businessAudioIds;
@@ -268,13 +272,16 @@ async function normalizedParameters(kind: BusinessKind, parameters: Record<strin
     ];
     const generated = generatedIds.length ? await resolveBusinessGeneratedImageSources(userId, accountId, credential.id, generatedIds, model.nsfw, referenceImageRules) : [];
     const audios = audioIds.length ? await resolveBusinessWanMediaSources(userId, accountId, credential.id, audioIds, model.nsfw, "audio") : [];
-    if (audios.reduce((sum, clip) => sum + clip.duration, 0) > WAN3_MAX_REFERENCE_SECONDS) fail("wan_audio_invalid");
+    const happywan = family === "happywan";
+    const durationLimit = happywan ? 45 : WAN3_MAX_REFERENCE_SECONDS;
+    if (happywan && [...clips, ...audios].some(ref => ref.duration < 2)) fail("invalid_reference");
+    if (audios.reduce((sum, clip) => sum + clip.duration, 0) > durationLimit) fail("wan_audio_invalid");
     const resolved = [...local, ...refs, ...clips, ...audios, ...generated];
     if (local.length !== localIds.length || refs.length !== ownUploads.length || generated.length !== generatedIds.length ||
       clips.length !== personalClips.length + ownClips.length || audios.length !== audioIds.length || [...local, ...refs, ...generated].some(ref => ref.type !== "image")) fail("invalid_reference");
     const inputSeconds = clips.reduce((sum, clip) => sum + clip.duration, 0);
     const outputSeconds = Number(parameters.seconds ?? model.defaultSeconds ?? 5);
-    if (inputSeconds > WAN3_MAX_REFERENCE_SECONDS || (outputSeconds !== -1 && inputSeconds + outputSeconds > 30)) fail("wan_video_duration");
+    if (inputSeconds > durationLimit || (!happywan && outputSeconds !== -1 && inputSeconds + outputSeconds > 30)) fail("wan_video_duration");
     const byKey = new Map(keys.map((key, index) => [key, resolved[index]]));
     try { return buildPayload(adapterParameters, referenceOrder.map(key => byKey.get(key)!)); } catch { fail(); }
   }
@@ -345,7 +352,7 @@ async function reserveGeneration(user: UserRow, account: BusinessAccount, creden
       and not (status='processing' and provider_task_id is null and provider_output is null
         and coalesce(submitted_at,created_at)<now()-interval '${STATUS_GRACE_SECONDS} seconds')`, [account.id, pending]);
     if (Number(count.rows[0]?.count ?? 0) >= 4) fail("too_many_concurrent", 429);
-    const reuseInput = snapshotBusinessGeneration(submission.parameters, submission.editor, model.dedicatedVideo?.family === "wan3.0");
+    const reuseInput = snapshotBusinessGeneration(submission.parameters, submission.editor, model.dedicatedVideo?.family === "wan3.0" || model.dedicatedVideo?.family === "happywan");
     const inserted = await client.query<BusinessGenerationRow>(`insert into business_generations(id,account_id,user_id,credential_id,client_request_id,kind,model,prompt,nsfw,status,output)
       values($1,$2,$3,$4,$5,$6,$7,$8,$9,'submitting',$10::jsonb) returning *`,
     [randomUUID(), account.id, user.id, credentialId, submission.clientRequestId, submission.kind, model.id, submission.parameters.prompt, model.nsfw, JSON.stringify({ reuseInput })]);
@@ -389,7 +396,7 @@ async function persistBusinessMedia(source: string, row: BusinessGenerationRow, 
     if (data[2].length > maxBytes * 1.4) fail("storage_unavailable", 503);
     bytes = Buffer.from(data[2], "base64"); contentType = data[1];
   } else {
-    const veoContent = kind === "video" && row.model === "veo-3.1-generate-001" && row.provider_task_id &&
+    const veoContent = kind === "video" && ["veo-3.1-generate-001", "happywan", "happywan-prime"].includes(row.model) && row.provider_task_id &&
       source === veoContentUrl(row.provider_task_id);
     if (veoContent && !providerKey) fail("storage_unavailable", 503);
     const response = await fetch(source, { signal: AbortSignal.timeout(120000), redirect: "error",
@@ -718,7 +725,7 @@ export async function getBusinessGeneration(user: UserRow, account: BusinessAcco
   const stale = ageSeconds >= STATUS_MAX_UNAVAILABLE_SECONDS;
   try {
     if (row.provider_output && !recovering) {
-      const needsKey = row.model === "veo-3.1-generate-001" && row.provider_task_id &&
+      const needsKey = ["veo-3.1-generate-001", "happywan", "happywan-prime"].includes(row.model) && row.provider_task_id &&
         row.provider_output.videoUrl === veoContentUrl(row.provider_task_id);
       const key = needsKey ? await getBusinessCredential(user.id, account.id, row.credential_id) : null;
       if (needsKey && !key) return await updateGeneration(row, "failed", null, "credential_missing");
@@ -744,7 +751,7 @@ export async function getBusinessGeneration(user: UserRow, account: BusinessAcco
     if (!record(result)) return stale && !recovering ? await updateGeneration(row, "unknown", null, "outcome_unknown") : row;
     const status = typeof result.status === "string" ? result.status.toLowerCase() : "";
     const completed = ["completed", "succeeded", "success"].includes(status);
-    const url = videoUrl(result, row.model) ?? (completed && row.model === "veo-3.1-generate-001" ? veoContentUrl(row.provider_task_id) : null);
+    const url = videoUrl(result, row.model) ?? (completed && ["veo-3.1-generate-001", "happywan", "happywan-prime"].includes(row.model) ? veoContentUrl(row.provider_task_id) : null);
     const failure = terminalVideoError(result);
     if (failure) row = await updateGeneration(row, "failed", null, failure);
     else if (url && (completed || !recovering)) {

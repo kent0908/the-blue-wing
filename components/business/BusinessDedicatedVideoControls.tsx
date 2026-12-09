@@ -58,6 +58,7 @@ interface Props {
   onMoveReference?: (key: string, direction: -1 | 1) => void;
 }
 const MODE_KEYS: Partial<Record<BusinessDedicatedVideoMode, keyof BusinessDedicatedVideoCopy>> = {
+  "video-edit": "editClip", "video-extend": "extendClip",
   "text-to-video": "textToVideo", "image-to-video": "imageToVideo", "first-last-frame": "firstLastFrame", "subject-reference": "subjectReference",
 };
 const interpolate = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (match, key: string) => String(values[key] ?? match));
@@ -165,19 +166,21 @@ export default function BusinessDedicatedVideoControls({ capability, value, onCh
   const wan22 = capability.family === "wan2.2";
   const id = useId();
   const wan27 = capability.family === "wan2.7";
-  const wan3 = capability.family === "wan3.0";
-  const modes = capability.modes.filter(mode => MODE_KEYS[mode] !== undefined);
+  const happywan = capability.family === "happywan";
+  const wan3 = capability.family === "wan3.0" || happywan;
+  const modes = capability.modes.filter(mode => MODE_KEYS[mode] !== undefined && (happywan || (mode !== "video-edit" && mode !== "video-extend")));
   const mode = value.mode === "freestyle" ? capability.capability : value.mode;
-  const maximum = mode === "text-to-video" ? 0 : mode === "image-to-video" ? 1 : mode === "first-last-frame" ? 2 : capability.maxReferenceImages;
+  const maximum = mode === "text-to-video" || mode === "video-extend" ? 0 : mode === "image-to-video" ? 1 : mode === "first-last-frame" ? 2 : capability.maxReferenceImages;
   const selectedCount = referenceItems?.length ?? referenceCount;
   const videoCount = referenceItems?.filter(item => item.type === "video").length ?? 0;
   const audioCount = referenceItems?.filter(item => item.type === "audio").length ?? 0;
   const imageCount = selectedCount - videoCount - audioCount;
+  const clipMode = happywan && (mode === "video-edit" || mode === "video-extend");
   const switchToReference = wan3 && mode === "text-to-video" && capability.modes.includes("subject-reference");
-  const showPersonal = personalLibrary && (wan3 || wan22 || wan27) && (maximum > 0 || switchToReference);
+  const showPersonal = personalLibrary && (wan3 || wan22 || wan27) && (maximum > 0 || switchToReference || clipMode);
   const personalLimit = switchToReference ? capability.maxReferenceImages : maximum;
-  const description = mode === "first-last-frame" ? t.framesInfo : mode === "image-to-video" ? t.imageInfo : mode === "subject-reference" ? wan3 ? t.wan3ReferenceInfo : t.referenceInfo : t.textInfo;
-  const showVideos = wan3 && (mode === "subject-reference" || switchToReference);
+  const description = clipMode ? t.happyClipMode : mode === "first-last-frame" ? t.framesInfo : mode === "image-to-video" ? t.imageInfo : mode === "subject-reference" ? wan3 ? t.wan3ReferenceInfo : t.referenceInfo : t.textInfo;
+  const showVideos = wan3 && (mode === "subject-reference" || switchToReference || clipMode);
   const update = (patch: Partial<BusinessDedicatedVideoOptions>) => { if (!disabled) onChange({ ...value, ...patch }); };
   // An unsupported capability has no active controls. Keep it out of the
   // ordinary generation UI until its required source-video picker is wired.
@@ -221,8 +224,8 @@ export default function BusinessDedicatedVideoControls({ capability, value, onCh
       {maximum > 0 || wan3 ? <>
         {onOpenAssets ? <button type="button" onClick={onOpenAssets}>{t.openAssets}</button> : null}
         {imageCount > maximum ? <p role="alert" className={styles.warning}>{t.referenceLimit}</p> : null}
-        <p className={styles.note}>{wan3 ? t.wanVideoRules : t.assetsNote}</p>
-        {showVideos ? <p className={styles.note}>{t.wanAudioRules}</p> : null}
+        <p className={styles.note}>{happywan ? t.happyWanMedia : wan3 ? t.wanVideoRules : t.assetsNote}</p>
+        {showVideos && !happywan ? <p className={styles.note}>{t.wanAudioRules}</p> : null}
         {wan3 || wan22 ? <p className={styles.note}>{t.wan3ImageRules}</p> : !wan27 ? <p className={styles.note}>{t.happyRules}</p> : null}
         {!wan27 && !wan3 && mode === "subject-reference" ? <p className={styles.note}>{t.happyReferenceInfo}</p> : null}
       </> : null}
@@ -230,13 +233,13 @@ export default function BusinessDedicatedVideoControls({ capability, value, onCh
     <details className={styles.advanced}>
       <summary>{t.advanced}</summary>
       <div className={styles.body}>
-        {!wan3 && !wan22 ? <>
+        {happywan || (!wan3 && !wan22) ? <>
           <label className={styles.check}><input type="checkbox" checked={value.watermark} onChange={event => update({ watermark: event.target.checked })} aria-describedby={`${id}-watermark-info`} /><span>{t.watermark}</span></label>
           <p id={`${id}-watermark-info`} className={styles.note}>{t.watermarkInfo}</p>
         </> : null}
-        <label className={styles.field} htmlFor={`${id}-seed`}>{t.seed}<input id={`${id}-seed`} type="text" inputMode="numeric" autoComplete="off" value={value.seed} onChange={event => update({ seed: event.target.value })} placeholder={t.seedPlaceholder} aria-describedby={`${id}-seed-info`} /></label>
-        <p id={`${id}-seed-info`} className={styles.note}>{wan3 || wan22 ? t.wan3Seed : wan27 ? t.seedWan : t.seedHappy}</p>
-        {wan22 || wan27 || wan3 ? <>
+        {!happywan && <><label className={styles.field} htmlFor={`${id}-seed`}>{t.seed}<input id={`${id}-seed`} type="text" inputMode="numeric" autoComplete="off" value={value.seed} onChange={event => update({ seed: event.target.value })} placeholder={t.seedPlaceholder} aria-describedby={`${id}-seed-info`} /></label>
+        <p id={`${id}-seed-info`} className={styles.note}>{wan3 || wan22 ? t.wan3Seed : wan27 ? t.seedWan : t.seedHappy}</p></>}
+        {!happywan && (wan22 || wan27 || wan3) ? <>
           <label className={styles.check}><input type="checkbox" checked={value.promptExtend} onChange={event => update({ promptExtend: event.target.checked })} aria-describedby={`${id}-extend-info`} /><span>{t.promptExtend}</span></label>
           <p id={`${id}-extend-info`} className={styles.note}>{capability.promptExtendSurcharged ? businessOperationsCopy(locale).promptRewriteSurcharge : t.promptExtendInfo}</p>
           {wan27 ? <>
@@ -246,6 +249,6 @@ export default function BusinessDedicatedVideoControls({ capability, value, onCh
         </> : null}
       </div>
     </details>
-    <a className={styles.docs} href={`https://docs.siraya.ai/docs/api-reference/generative-model-api/${wan22 || wan27 && capability.capability === "image-to-video" ? "image-to-video" : "text-to-video"}/${wan22 || wan27 || wan3 ? "wan" : "happyhorse"}/`} target="_blank" rel="noreferrer">{t.providerDocs} ↗</a>
+    <a className={styles.docs} href={`https://docs.siraya.ai/docs/api-reference/generative-model-api/${wan22 || wan27 && capability.capability === "image-to-video" ? "image-to-video" : "text-to-video"}/${happywan ? "happywan" : wan22 || wan27 || wan3 ? "wan" : "happyhorse"}/`} target="_blank" rel="noreferrer">{t.providerDocs} ↗</a>
   </fieldset>;
 }

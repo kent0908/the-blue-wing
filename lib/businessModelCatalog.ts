@@ -20,7 +20,7 @@ function category(id: string): BusinessCatalogCategory {
   if (/(?:^|-)(?:asr|tts)(?:-|$)/i.test(id)) return "audio";
   if (/avatar|lip-sync|face-recognition/i.test(id)) return "avatar";
   if (/seedream|gpt-image|gemini.*-image/i.test(id)) return "image";
-  if (/seedance|wan\d|happyhorse|kling|veo|sora|hailuo|runway/i.test(id)) return "video";
+  if (/seedance|wan\d|happywan|happyhorse|kling|veo|sora|hailuo|runway/i.test(id)) return "video";
   const canonical = id.replace(/^(?:(?:NSFW|SIRAYA|uncensored|FW|Dola|ByteDance)-)+/i, "");
   if (/^(?:gpt-\d|claude-(?:opus|sonnet|haiku|fable)-|gemini-\d|deepseek-(?:v|r)\d|grok-\d|glm-\d|qwen\d|kimi-k\d|minimax-m\d|seed-(?:\d|sc))/i.test(canonical)) return "text";
   return "unknown";

@@ -209,11 +209,11 @@ export function modelSpecs(page: ModelPage): ModelSpecs {
     const model = buildBusinessModelCatalog({ data: [{ id: page.id }] }).models[0];
     if (!model) throw new Error(`Public model has no business adapter: ${page.id}`);
     const modes = page.kind === "image" ? [k("文字創作"), ...(model.supportsReferences ? [k("可使用參考圖")] : [])]
-      : model.seedance ? [k("文字生影片"), k("圖片生影片"), k("首尾幀編輯"), k("主體參考"), k("影片編輯"), k("影片續寫")]
+      : model.seedance || model.dedicatedVideo?.family === "happywan" ? [k("文字生影片"), k("圖片生影片"), k("首尾幀編輯"), k("主體參考"), k("影片編輯"), k("影片續寫")]
       : [k("文字生影片"), k("主體參考")];
     return { modes, resolutions: model.resolutions ?? [], sizes: model.sizes ?? [], minSeconds: model.minSeconds,
       maxSeconds: model.maxSeconds ?? null, maxRefs: model.seedance?.references.total ?? model.maxReferenceImages ?? 0,
-      videoRef: !!model.seedance, refImages: model.supportsReferences,
+      videoRef: !!model.seedance || model.dedicatedVideo?.family === "happywan", refImages: model.supportsReferences,
       negativePrompt: !!model.imageControls?.some(c => c.key === "negative_prompt"), transparentBg: false, quality: !!model.imageControls?.some(c => c.key === "quality") };
   }
   if (page.kind === "video") {

@@ -10,6 +10,7 @@ const scheduledWork=[];
 const models=[['Dola-Seedream-5.0-pro','image'],['NSFW-Dola-Seedream-5.0-pro','image'],['SIRAYA-Seedance-2.5','video'],['NSFW-SIRAYA-Seedance-2.5','video'],['deepseek-v4.1-flash','text'],['veo-3.1-generate-001','video'],['ByteDance-Seedance-1.5-pro','video'],['happyhorse-1.0-t2v','video'],['unreviewed-video','video'],['kling-avatar-v2','text'],['embedding-v1','text'],['retired-image','image']];
 models.push(...['SIRAYA-Seedance-2.0','SIRAYA-Seedance-2.0-fast','SIRAYA-Seedance-2.0-mini','NSFW-SIRAYA-Seedance-2.0'].map(id=>[id,'video']));
 models.push(...['kling-2.5-turbo','kling-2.6','kling-3.0','kling-3.0-turbo','kling-3.0-omni','kling-o1','kling-4.0','kling-4.0-flash'].map(id=>[id,'video']));
+models.push(['happywan','video'],['happywan-prime','video']);
 models.push(['minimax-h3','video'],['minimax-h3-max','video'],['minimax-m3','text']);
 models.push(...['gpt-image-2','gpt-image-2.5-flare','gpt-image-2.5-sunburst','gemini-3.1-flash-image','gemini-3.1-flash-lite-image','gemini-3-pro-image','ByteDance-Seedream-4.0','ByteDance-Seedream-4.5','Dola-Seedream-5.0-lite','NSFW-Seedream-4.0','NSFW-Seedream-4.5','NSFW-Seedream-5.0-lite'].map(id=>[id,'image']));
 models.push(...['claude-opus-5.5','gpt-6.1','uncensored-gpt-6','qwen3.8-max','kimi-k3','deepseek-v4-flash'].map(id=>[id,'text']));
@@ -807,6 +808,21 @@ let count=0;async function test(name,fn){reset();exactImageCalls=0;await fn();co
    jobs[0].user_id=7; jobs[0].account_id=uuid(99); assert.equal((await getReuse(id)).status,404);
    jobs[0].account_id=account.id; jobs[0].output=null; assert.deepEqual(await(await getReuse(id)).json(),{reuse:null});
    approval=false; assert.equal((await getReuse(id)).status,403); assert.equal(providerCalls,1);
+ });
+ await test('HappyWan Prime submits mixed owned sources in order and retains reuse settings', async () => {
+   businessUploads=[uuid(451),uuid(902),uuid(452)];
+   const [clip,image,sound]=businessUploads;
+   const referenceOrder=[image,sound,clip].map(id=>'business:'+id);
+   const parameters={model:'happywan-prime',mode:'subject-reference',businessAssetIds:[image],businessVideoIds:[clip],businessAudioIds:[sound],referenceOrder,seconds:12,prompt:'A paper boat floats by.'};
+   const response=await send(body(1,'video',parameters));
+   assert.equal(response.status,201);
+   assert.deepEqual(lastPayload.input_references.map(ref=>ref.type),['image','audio','video']);
+   assert.equal(lastPayload.reference_task_type,'reference');
+   assert.equal(lastPayload.model,parameters.model);
+   assert.ok(lastPayload.async);
+   for (const key of ['referenceOrder','mode','businessAssetIds','businessVideoIds','businessAudioIds']) assert.equal(lastPayload[key],undefined);
+   const {reuse}=await(await getReuse(jobs[0].id)).json();
+   assert.deepEqual(reuse.references.map(ref=>ref.key),referenceOrder);
  });
  await test('Wan 3.0 submit and reuse preserve native source order and the flat async format', async () => {
    businessUploads=[uuid(900),uuid(901)];

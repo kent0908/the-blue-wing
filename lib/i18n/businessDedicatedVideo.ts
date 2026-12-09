@@ -2,6 +2,9 @@ import type { Locale } from "./locale";
 import { simplifyChinese } from "./simplifyChinese";
 
 const zh = {
+  editClip: "影片編輯", extendClip: "影片延伸",
+  happyClipMode: "編輯保留原片時長，延伸僅接受影片並輸出新增片段。兩者均沿用原片畫幅。",
+  happyWanMedia: "本站支援 16 張圖片、5 段影片、5 段音訊。每段影音 2–15 秒，各類合計最多 45 秒。含影片參照時，輸入片長也會計費。",
   wanAudioCount: "音訊 {count}／{max} 段", wanAudioRules: "MP3／WAV 每段 1–15 秒，合計最多 15 秒。從商務素材上傳或用 @ 選取。",
   personalLibrary: "我的素材庫", personalSource: "個人素材", businessSource: "商務素材", searchPersonal: "搜尋圖片名稱",
   libraryFilter: "素材類型", libraryAll: "全部", libraryImages: "圖片", libraryVideos: "影片", searchMedia: "搜尋圖片或影片名稱",
@@ -22,6 +25,8 @@ const zh = {
 };
 export type BusinessDedicatedVideoCopy = { [K in keyof typeof zh]: string };
 const en: BusinessDedicatedVideoCopy = {
+  editClip: "Edit video", extendClip: "Extend video", happyClipMode: "Editing keeps the source duration. Extension takes only video and returns the new segment. Both follow the source aspect ratio.",
+  happyWanMedia: "Use up to 16 images, 5 clips and 5 audio files. Each clip or audio file must be 2–15 seconds, up to 45 seconds per media type. Input video duration is also billed.",
   wanAudioCount: "{count} / {max} audio clips", wanAudioRules: "Use MP3 or WAV, 1–15 seconds per file and 15 seconds total. Upload through business assets or select with @.",
   personalLibrary: "My assets", personalSource: "Personal asset", businessSource: "Business asset", searchPersonal: "Search image names",
   libraryFilter: "Asset type", libraryAll: "All", libraryImages: "Images", libraryVideos: "Videos", searchMedia: "Search image or video names",
@@ -41,6 +46,8 @@ const en: BusinessDedicatedVideoCopy = {
   advanced: "More settings", watermark: "Keep the generated-content watermark", watermarkInfo: "When off, the request explicitly asks the model to omit its watermark.", seed: "Random seed (optional)", seedPlaceholder: "Leave blank for a random seed", seedWan: "Use an integer from -1 to 2,147,483,647. A matching seed does not guarantee identical results.", seedHappy: "Use an integer from 0 to 2,147,483,647. A matching seed does not guarantee identical results.", promptExtend: "Let the model refine the prompt", promptExtendInfo: "When on, the model rewrites your description before generation. Leave off to keep your own wording.", negative: "Content to avoid (optional)", negativePlaceholder: "For example: blurry frames, camera shake, unnatural hands", negativeCount: "{count} / 4,000 characters", providerDocs: "View model parameter documentation",
 };
 const ja: BusinessDedicatedVideoCopy = {
+  editClip: "動画編集", extendClip: "動画延長", happyClipMode: "編集では元動画の長さを維持します。延長は動画のみ指定でき、追加部分を出力します。どちらも元の縦横比を使用します。",
+  happyWanMedia: "画像16枚、動画5本、音声5件まで。動画・音声は各2～15秒、種類ごとに合計45秒まで。入力動画の長さも課金対象です。",
   wanAudioCount: "音声 {count}／{max} 本", wanAudioRules: "MP3／WAV は1本1〜15秒、合計15秒まで。商務素材からアップロードするか、@ で選択できます。",
   personalLibrary: "マイ素材庫", personalSource: "個人素材", businessSource: "ビジネス素材", searchPersonal: "画像名で検索",
   libraryFilter: "素材の種類", libraryAll: "すべて", libraryImages: "画像", libraryVideos: "動画", searchMedia: "画像・動画の名前で検索",

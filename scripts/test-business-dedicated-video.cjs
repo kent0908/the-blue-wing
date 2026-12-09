@@ -23,6 +23,26 @@ test('only exact reviewed model identifiers gain a dedicated BYOK contract', () 
   ids.forEach(id => assert.ok(caps(id), id));
   for (const id of ['happyhorse-1.1-video-edit', 'wan2.7-guessed', 'wan2.7-r2v-preview', 'wan3.0-video', 'NSFW-wan2.7-r2v', 'HAPPYHORSE-1.1-T2V', 'wan2.2-i2v-spicy-preview', 'wan2.7-r2v-spicy', null, undefined]) assert.equal(caps(id), undefined);
 });
+test('HappyWan tiers use the published frame and mixed media contracts', () => {
+  for (const model of ['happywan', 'happywan-prime']) {
+    const input = base(model);
+    assert.equal(build(input, []).model, model);
+    const frames = build({ ...input, mode: 'first-last-frame' }, images(2));
+    assert.deepEqual(frames.frame_images.map(row => row.frame_type), ['first_frame', 'last_frame']);
+    assert.equal(frames.input_references, undefined);
+    const mixed = build({ ...input, mode: 'subject-reference', seconds: 45 }, [video, image(1), audio]);
+    assert.deepEqual(mixed.input_references, [video, image(1), audio]);
+    assert.equal(mixed.reference_task_type, 'reference');
+    assert.equal(mixed.async, true);
+    const edit = { ...input, mode: 'video-edit', aspect_ratio: 'adaptive', seconds: -1 };
+    assert.equal(build(edit, [video]).reference_task_type, 'edit');
+    assert.equal(build({ ...edit, mode: 'video-extend', seconds: 2 }, [video]).reference_task_type, 'extend');
+    assert.throws(() => build(edit, [image(1)]));
+    assert.throws(() => build({ ...input, seconds: 46 }, []));
+    assert.throws(() => build({ ...input, mode: 'subject-reference' }, images(17)));
+  }
+});
+
 test('catalog preserves lowercase UI resolutions and documented family limits', () => {
   assert.deepEqual(caps('happyhorse-1.1-r2v').resolutions, ['480p', '720p', '1080p']);
   assert.deepEqual(caps('happyhorse-1.0-r2v').resolutions, ['720p', '1080p']);

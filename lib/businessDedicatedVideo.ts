@@ -10,7 +10,7 @@
  */
 export type BusinessDedicatedVideoMode = "freestyle" | "text-to-video" | "image-to-video" | "first-last-frame" | "subject-reference" | "video-edit" | "video-extend";
 export interface BusinessDedicatedVideoCapability {
-  family: "wan2.2" | "wan2.7" | "wan3.0" | "happyhorse";
+  family: "wan2.2" | "wan2.7" | "wan3.0" | "happyhorse" | "happywan";
   capability: "text-to-video" | "image-to-video" | "subject-reference" | "video-edit";
   resolutions: string[];
   minSeconds: number;
@@ -39,6 +39,16 @@ const STANDARD_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
 const HAPPY_RATIOS = [...STANDARD_RATIOS, "4:5", "5:4", "9:21"];
 export function getBusinessDedicatedVideoCapability(model: string | null | undefined): BusinessDedicatedVideoCapability | undefined {
   const id = model ?? "";
+  if (id === "happywan" || id === "happywan-prime") return {
+    family: "happywan", capability: "text-to-video", resolutions: ["480p", "720p", "1080p"], defaultResolution: "1080p",
+    minSeconds: 2, maxSeconds: 45, defaultSeconds: 5, autoDuration: true, sourceDuration: false,
+    aspectRatios: ["adaptive", ...STANDARD_RATIOS], aspectRatioFromSource: false,
+    // Match the capacities of the studio's original-image, video and audio resolvers.
+    maxReferenceImages: 16, maxReferenceVideos: 5, maxReferenceAudio: 5, acceptsReferenceOrder: true,
+    supportsPersonalReferences: true, supportsAudio: true, promptMaxChars: 12000,
+    modes: ["text-to-video", "image-to-video", "first-last-frame", "subject-reference", "video-edit", "video-extend"],
+    referenceImageRules: { minSide: 240, maxBytes: 20 * 1024 * 1024, mimeTypes: ["image/jpeg", "image/png", "image/webp"], minAspectRatio: 1/8, maxAspectRatio: 8, opaquePng: true },
+  };
   if (id === "wan2.2-i2v-spicy" || id === "wan2.7-i2v-spicy") {
     const wan22 = id === "wan2.2-i2v-spicy";
     return {
@@ -152,6 +162,7 @@ export function assertBusinessDedicatedVideoReferences(caps: BusinessDedicatedVi
 export function buildBusinessDedicatedVideoPayload(parameters: Record<string, unknown>, refs: readonly ResolvedBusinessDedicatedVideoReference[]): Record<string, unknown> {
   const caps = getBusinessDedicatedVideoCapability(typeof parameters.model === "string" ? parameters.model : undefined);
   if (!caps) bad();
+  if (caps.family === "happywan") return buildHappyWan(parameters, refs, caps);
   const wan = caps.family === "wan2.7";
   const wan22 = caps.family === "wan2.2";
   const editing = caps.capability === "video-edit";
@@ -207,6 +218,40 @@ export function buildBusinessDedicatedVideoPayload(parameters: Record<string, un
     if (images.length) payload.frame_images = images.map((ref, index) => ({ frame_type: index ? "last_frame" : "first_frame", image_url: ref.url }));
     const nonImages = refs.filter(ref => ref.type !== "image");
     if (nonImages.length) payload.input_references = nonImages.map(ref => ({ role: ref.type === "audio" ? "driving_audio" : "first_clip", url: ref.url }));
+  }
+  return payload;
+}
+
+function buildHappyWan(p: Record<string, unknown>, refs: readonly ResolvedBusinessDedicatedVideoReference[], caps: BusinessDedicatedVideoCapability): Record<string, unknown> {
+  const allowed = ["model", "mode", "prompt", "seconds", "resolution", "aspect_ratio", "generate_audio", "watermark"];
+  if (Object.keys(p).some(key => !allowed.includes(key)) ||
+      typeof p.prompt !== "string" || !p.prompt.trim() || p.prompt.length > caps.promptMaxChars) bad();
+  const mode = (p.mode ?? "text-to-video") as BusinessDedicatedVideoMode;
+  const edit = mode === "video-edit", extend = mode === "video-extend";
+  const frames = mode === "image-to-video" || mode === "first-last-frame";
+  const seconds = p.seconds ?? (edit ? -1 : caps.defaultSeconds);
+  const ratio = p.aspect_ratio ?? "adaptive";
+  const resolution = p.resolution ?? caps.defaultResolution!;
+  if (!caps.modes.includes(mode) || typeof seconds !== "number" || !Number.isSafeInteger(seconds) ||
+      (seconds !== -1 && (seconds < 2 || seconds > 45)) || (edit && seconds !== -1) ||
+      typeof ratio !== "string" || !caps.aspectRatios.includes(ratio) || ((edit || extend) && ratio !== "adaptive") ||
+      typeof resolution !== "string" || !caps.resolutions.includes(resolution)) bad();
+  for (const key of ["generate_audio", "watermark"]) if (p[key] !== undefined && typeof p[key] !== "boolean") bad();
+  const counts = { image: 0, video: 0, audio: 0 };
+  for (const ref of refs) {
+    if (!ref || !Object.hasOwn(counts, ref.type) || ref.voiceUrl !== undefined || typeof ref.url !== "string" || !ref.url.startsWith("https://") || !validResolvedUrl(ref.url, ref.type)) bad();
+    counts[ref.type]++;
+  }
+  if (counts.image > caps.maxReferenceImages || counts.video > caps.maxReferenceVideos || counts.audio > caps.maxReferenceAudio ||
+      (mode === "text-to-video" && refs.length) || (mode !== "text-to-video" && !refs.length) ||
+      (frames && (counts.image !== (mode === "first-last-frame" ? 2 : 1) || counts.video || counts.audio)) ||
+      (edit && counts.video !== 1) || (extend && (!counts.video || counts.audio || counts.image))) bad();
+  const payload: Record<string, unknown> = { model: p.model, prompt: p.prompt, seconds, resolution, aspect_ratio: ratio,
+    generate_audio: p.generate_audio ?? true, watermark: p.watermark ?? false, async: true };
+  if (frames) payload.frame_images = refs.map((ref, i) => ({ frame_type: i ? "last_frame" : "first_frame", image_url: ref.url }));
+  else if (refs.length) {
+    payload.reference_task_type = edit ? "edit" : extend ? "extend" : "reference";
+    payload.input_references = refs.map(({type, url}) => ({ type, url }));
   }
   return payload;
 }
