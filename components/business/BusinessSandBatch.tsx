@@ -1,4 +1,5 @@
 "use client";
+import { promptReviewCopy } from "@/lib/i18n/businessPromptReview";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocale } from "@/lib/i18n/client";
@@ -36,7 +37,8 @@ async function previewManifest(response: Response): Promise<Item[] | null> {
 }
 
 export default function BusinessSandBatch({ accountId }: { accountId: string }) {
-  const t = sandBatchCopy(useLocale());
+  const locale = useLocale();
+  const t = sandBatchCopy(locale);
   const storage = `tbw:sand:${accountId}`;
   const [configured, setConfigured] = useState(false), [key, setKey] = useState("");
   const [draft, setDraft] = useState(""), [recent, setRecent] = useState<string[]>([]);
@@ -114,6 +116,7 @@ export default function BusinessSandBatch({ accountId }: { accountId: string }) 
       </form>}
     {message && <p role="alert" className={styles.warning}>{message}</p>}
     {configured && <><form className={styles.form} onSubmit={e => void act(submit, e)}>
+      <p>{promptReviewCopy(locale).notice}</p>
       <label className={styles.field}>{t.prompts}<textarea required rows={6} value={draft} placeholder={t.example} onChange={e => setDraft(e.target.value)} /></label>
       <p className={styles.note}>{t.spec} · {count} / {MAX_BATCH_PROMPTS}</p><p className={styles.note}>{t.terms}</p>
       <div><button disabled={busy || !count} className={styles.button}>{t.submit} ({count})</button></div>

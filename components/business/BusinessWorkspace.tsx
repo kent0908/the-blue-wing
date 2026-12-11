@@ -1,4 +1,5 @@
 "use client";
+import { promptReviewCopy } from "@/lib/i18n/businessPromptReview";
 import BusinessSandBatch from "./BusinessSandBatch";
 import { sandBatchCopy } from "@/lib/i18n/sandBatch";
 import BusinessSetupProgress from "./BusinessSetupProgress";
@@ -958,7 +959,7 @@ export default function BusinessWorkspace() {
         onSelect={asset => selectManagedAsset(asset, false)} onChanged={() => { if (showWanVideos) void loadPersonalAssets(); }} />
     </BusinessDialog>}
     {confirmation ? <BusinessDialog title={t.confirmTitle} busy={submitting} onClose={() => setConfirmation(null)}>
-      <p>{t.confirmText}</p>
+      <p>{t.confirmText}</p><p className={styles.note}>{promptReviewCopy(locale).notice}</p>
       <BusinessPricePreview key={confirmation.clientRequestId} requestId={confirmation.clientRequestId} onSettled={setPreviewedRequest} locale={locale} settings={{
         model: confirmation.parameters.model, kind: confirmation.kind, seconds: confirmation.parameters.seconds,
         resolution: confirmation.parameters.resolution, aspect: confirmation.parameters.aspect_ratio,

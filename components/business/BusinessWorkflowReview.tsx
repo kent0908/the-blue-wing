@@ -1,4 +1,5 @@
 "use client";
+import { promptReviewCopy } from "@/lib/i18n/businessPromptReview";
 
 import { useCallback, useState } from "react";
 import { useLocale } from "@/lib/i18n/client";
@@ -31,7 +32,7 @@ export default function BusinessWorkflowReview({ nodes, onFinish }: { nodes: Wor
         {settings ? <BusinessPricePreview requestId={node.id} settings={settings} locale={locale} onSettled={onSettled} /> : generates ? <p className={styles.runUnknown}>{copy.unknownPrice}</p> : null}
       </li>;
     })}</ol>
-    <p className={styles.plan}>{t.billing}</p>
+    <p className={styles.plan}>{t.billing}</p><p className={styles.plan}>{promptReviewCopy(locale).notice}</p>
     <p className={styles.plan} role="status">{loading ? copy.checking : unknown ? copy.unknownHint : copy.reviewPrices}</p>
     {!loading && unknown && <label className={styles.checkbox}><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.target.checked)} />{copy.acknowledge}</label>}
     <div className={styles.actions}><button type="button" autoFocus className={styles.button} onClick={() => onFinish(false)}>{t.cancel}</button><button type="button" className={styles.button} disabled={loading || unknown && !accepted} onClick={() => onFinish(true)}>{t.start}</button></div>

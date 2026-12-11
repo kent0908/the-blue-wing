@@ -16,7 +16,9 @@ async function run() {
   process.env.BYOK_ENCRYPTION_KEY = randomBytes(32).toString("base64");
   const url = "https://studio.example/api/business/sand", id = "9200000000000000001", attempt = "11111111-1111-4444-aaaa-111111111111";
   let userId = 1, cookie = "", calls = 0, deny = false;
+  const attempts = [], receipts = [];
   const api = load("app/api/business/sand/route.ts", {
+    "@/lib/businessPromptReview": {savePromptAttempt:async a=>{attempts.push(a);return "fixture-event";},settleSandAttempt:async (...args)=>{if(args[0])receipts.push(args);}},
     "@/lib/businessSecrets": crypt, "@/lib/sandBatch": batch, "@/lib/business": {
       requireBusiness: async () => ({ user: { id: userId }, account: { id: "test-workspace" } }),
       assertBusinessOrigin: req => assert.equal(req.headers.get("origin"), new URL(url).origin),
@@ -55,6 +57,10 @@ async function run() {
   assert.equal((await call("POST", "", {draft:secret, attempt})).status, 400);
   assert.equal((await call("GET", "?id=../")).status, 400);
   assert.equal(calls, 0);
+  assert.ok(attempts.some(a=>a.status==="blocked" && a.credential));
+  assert.equal((await call("POST","",{draft:"波浪\n毒品",attempt})).status,400);
+  assert.equal(attempts.at(-1).reason,"drugs");
+  assert.equal(calls,0);
   for (let i=0; i<2; i++) assert.equal((await (await call("POST", "", {draft:"晨光\r\n\n波浪", attempt})).json()).id, id);
   assert.equal((await (await call("GET", "?id=" + id)).json()).pause, "insufficient_credits");
   const result = await call("GET", "?id=" + id + "&result=1");
@@ -62,6 +68,8 @@ async function run() {
   assert.equal(JSON.parse(await result.text()).custom_id, "clip-002");
   deny = true; const refused = await call("POST", "", {draft:"test", attempt});
   assert.equal(refused.status, 403); assert.equal((await refused.json()).code, "permission_denied");
+  assert.ok(receipts.some(([,s,,receipt])=>s==="accepted" && receipt===id));
+  assert.ok(receipts.some(([,s,reason])=>s==="failed" && reason==="permission_denied"));
   assert.match((await call("DELETE")).headers.get("set-cookie"), /Max-Age=0/);
   console.log("PASS Sand key isolation, request validation, multipart, retry identity, status, streamed result, permission denial and disconnect");
 }

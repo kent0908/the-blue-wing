@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLocale } from "@/lib/i18n/client";
 import { businessCopy, businessError } from "@/lib/i18n/business";
+import BusinessPromptReview from "./BusinessPromptReview";
 import BusinessDialog from "./BusinessDialog";
 import type { BusinessAccount, BusinessStatus } from "./types";
 import styles from "./Business.module.css";
@@ -58,6 +59,7 @@ export default function BusinessAdmin() {
   };
   return <div className={`${styles.page} ${styles.admin}`}><div className={styles.inner}>
     <header className={styles.hero}><div><p className={styles.eyebrow}>THE BLUE WING / BUSINESS ACCESS</p><h1 style={{ fontSize: "clamp(30px,3.4vw,48px)" }}>{t.reviewTitle}</h1><p>{t.reviewDescription}</p></div><div className={styles.row}><Link href="/business" className={styles.secondary}>{t.back} ↗</Link></div></header>
+    <BusinessPromptReview />
     <section className={styles.panel}>
       <div className={styles.panelHead}><div className={styles.row}><span className={styles.status}>{t.pending} · {accounts.filter(account => account.status === "pending").length}</span><span className={styles.status}>{t.approved} · {accounts.filter(account => account.status === "approved").length}</span></div><button type="button" className={styles.small} disabled={loading} onClick={load}>{loading ? t.checking : t.refresh}</button></div>
       {error ? <p className={styles.feedback} role="alert">{error}</p> : null}{notice ? <p className={styles.success} role="status">{notice}</p> : null}
