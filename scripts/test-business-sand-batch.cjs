@@ -58,9 +58,10 @@ async function run() {
   assert.equal((await call("GET", "?id=../")).status, 400);
   assert.equal(calls, 0);
   assert.ok(attempts.some(a=>a.status==="blocked" && a.credential));
-  assert.equal((await call("POST","",{draft:"波浪\n毒品",attempt})).status,400);
-  assert.equal(attempts.at(-1).reason,"drugs");
-  assert.equal(calls,0);
+  assert.equal((await call("POST","",{draft:"反毒品教育短片\n波浪",attempt})).status,202);
+  assert.equal(attempts.at(-1).risk,"drugs");
+  assert.equal(attempts.at(-1).status,"submitted");
+  assert.equal(calls,1);
   for (let i=0; i<2; i++) assert.equal((await (await call("POST", "", {draft:"晨光\r\n\n波浪", attempt})).json()).id, id);
   assert.equal((await (await call("GET", "?id=" + id)).json()).pause, "insufficient_credits");
   const result = await call("GET", "?id=" + id + "&result=1");

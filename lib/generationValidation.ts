@@ -7,7 +7,7 @@ import { assertKlingVideoParameters, getKlingVideoModel } from "./klingVideo";
 import { assertMiniMaxVideoParameters, getMiniMaxVideoModel } from "./minimaxVideo";
 import { isGenerationPickerModel } from "./generationPickerModels";
 const bad=()=>{throw new SirayaApiError(400,"生成參數不正確或包含未支援的欄位");};
-export function validateGeneration(body:Record<string,unknown>,kind:"image"|"video"|"text"|"imageEdit") {
+export function validateGeneration(body:Record<string,unknown>,kind:"image"|"video"|"text"|"imageEdit", workspace: "public" | "business" = "public") {
   const common=["model","prompt"];
   const keys=kind==="image"?["n","size","quality","style","response_format","negative_prompt","seed","background","output_compression","moderation","watermark","assetIds","image","layer_decomposition","output_format","confirmedMaxCredits"]:
     kind==="video"?["seconds","resolution","aspect_ratio","generate_audio","prompt_extend","negative_prompt","seed","extra_body","assetIds","imageUrls","videoUrl","async","generationMode","providerAssetIds","draft","clientRequestId"]:
@@ -20,7 +20,7 @@ export function validateGeneration(body:Record<string,unknown>,kind:"image"|"vid
   if (getMiniMaxVideoModel(String(body.model)) && kind !== "video") bad();
   if(kind==="image"&&body.layer_decomposition===true&&body.prompt===undefined)body.prompt="";
   if(kind!=="text" && (typeof body.prompt!=="string"||(!body.prompt.trim()&&body.layer_decomposition!==true)||body.prompt.length>12000))bad();
-  if(kind!=="text") assertPromptSafety(body.prompt, body.negative_prompt, body.style, body.background);
+  if(workspace==="public" && kind!=="text") assertPromptSafety(body.prompt, body.negative_prompt, body.style, body.background);
   if(kind==="imageEdit"){
     if(typeof body.image!=="string"||!body.image.trim())bad();
     if(body.mask!==undefined && (typeof body.mask!=="string"||!body.mask.trim()))bad();

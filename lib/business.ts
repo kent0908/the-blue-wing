@@ -66,7 +66,7 @@ const MESSAGES: Record<string, readonly [string, string, string]> = {
   not_found: ["找不到這個成果，或你沒有存取權限。", "This result was not found or is not accessible to you.", "この成果が見つからないか、アクセス権がありません。"],
   invalid_range: ["影片讀取範圍不正確，請重新整理後再試。", "The video byte range is invalid. Refresh and try again.", "動画の読み込み範囲が正しくありません。再読み込みしてお試しください。"],
   unsupported_media: ["這個成果的媒體格式不受支援。", "This result uses an unsupported media format.", "この成果のメディア形式は未対応です。"],
-  prompt_blocked: ["這個內容無法生成；涉及未成年性內容或毒品的要求未開放。", "This content cannot be generated. Requests involving sexual content with minors or drugs are not supported.", "この内容は生成できません。未成年者の性的コンテンツや薬物に関するリクエストには対応していません。"],
+  prompt_blocked: ["未成年保護規則已攔截這筆商務請求。", "This business request was blocked by the child protection policy.", "未成年者保護のため、このリクエストは送信されませんでした。"],
   invalid_key: ["請輸入有效格式的 SIRAYA 生成用 API Key（sk- 開頭）。", "Enter a SIRAYA generation API key beginning with sk-.", "sk- で始まる SIRAYA 生成用 API キーを入力してください。"],
   invalid_label: ["金鑰名稱須為 1–64 字。", "Key labels must contain 1–64 characters.", "キー名は 1〜64 文字で入力してください。"],
   invalid_review: ["請提供有效的審核狀態與最新版本。", "Provide a valid review status and current version.", "有効な審査ステータスと最新のバージョンを指定してください。"],

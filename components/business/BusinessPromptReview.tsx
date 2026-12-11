@@ -6,7 +6,7 @@ import { promptReviewCopy } from "@/lib/i18n/businessPromptReview";
 import styles from "./Business.module.css";
 
 type Row = { id:string; origin:string; source:string; model:string|null; email:string; company_name:string; status:string;
-  created_at:string; reason:string|null; request_id:string|null; receipt:string|null; task:string|null; receipts:string[] };
+  created_at:string; reason:string|null; risk_category:string|null; request_id:string|null; receipt:string|null; task:string|null; receipts:string[] };
 type Filter = { account:string; request:string; risks:boolean; offset:number };
 type Original = {id:string; prompt:string|null; negative:string|null};
 async function query(body: object) {
@@ -49,6 +49,7 @@ export default function BusinessPromptReview() {
         : <p className={styles.note}>{t.denied}</p>}
       {page.records.map(row=><article key={row.origin+row.id} className={styles.application} style={{overflowWrap:"anywhere"}}>
         <div><h3>{row.company_name} · {row.email}</h3><p>{new Date(row.created_at).toLocaleString(locale)} · {row.source.toUpperCase()} · {row.model} · {statuses[row.status] ?? row.status}</p>
+        {row.risk_category && <p>{reasons[row.risk_category]}</p>}
         {row.reason && <p>{reasons[row.reason] ?? businessError(businessCopy(locale),row.reason)} <code>{row.reason}</code></p>}
         <p>{t.record} <code>{row.id}</code></p>
         {Array.from(new Set([row.request_id,row.receipt,...row.receipts,row.task].filter(Boolean))).map(id=><p key={id}><code>{id}</code></p>)}

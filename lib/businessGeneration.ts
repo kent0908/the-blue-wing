@@ -16,7 +16,7 @@ import { resolveBusinessUploadSources, resolveBusinessWanMediaSources, reusableB
 import { resolveBusinessGeneratedImageSources, reusableBusinessGeneratedImageIds } from "./businessGeneratedReferences";
 import { snapshotBusinessGeneration, type BusinessGenerationReuseSnapshot } from "./businessGenerationReuse";
 import { validateGeneration } from "./generationValidation";
-import { assertPromptSafety, PromptSafetyError } from "./promptSafety";
+import { businessPromptReviewPolicy, type PromptSafetyCategory } from "./promptSafety";
 import { isAdultVerified } from "./adultGate";
 import type { UserRow } from "./db";
 import { sniffImageMimeFromBase64 } from "./imageMime";
@@ -111,8 +111,7 @@ function validateSubmission(value: unknown) {
     !parameters.prompt.trim() || parameters.prompt.length > 12000) fail();
   // Key fields are encrypted separately; pasted credentials must never become a plaintext prompt/history row.
   if ([parameters.prompt, parameters.negative_prompt].some(value => typeof value === "string" && /\b(?:sk|csk)-[A-Za-z0-9_-]{16,}/i.test(value))) fail();
-  try { assertPromptSafety(parameters.prompt, parameters.negative_prompt); }
-  catch (error) { if (error instanceof PromptSafetyError) fail("prompt_blocked"); throw error; }
+
   if (parameters.negative_prompt !== undefined && (typeof parameters.negative_prompt !== "string" || parameters.negative_prompt.length > 4000)) fail();
   if (parameters.seed !== undefined && (typeof parameters.seed !== "number" || !Number.isSafeInteger(parameters.seed) || parameters.seed < -1 || parameters.seed > 2147483647)) fail();
   if (parameters.assetIds !== undefined && (!Array.isArray(parameters.assetIds) || parameters.assetIds.length > (kind === "video" ? 50 : 16) || parameters.assetIds.some(id => typeof id !== "number" || !Number.isSafeInteger(id) || id < 1) || new Set(parameters.assetIds).size !== parameters.assetIds.length)) fail();
@@ -309,9 +308,8 @@ async function normalizedParameters(kind: BusinessKind, parameters: Record<strin
   }
   try {
     // Shared model limits include the NSFW seedance aliases; canonical base supplies exact-match families (Wan / Veo).
-    validateGeneration({ ...payload, model: baseModel(model.id) }, kind);
-  } catch (error) {
-    if (error instanceof PromptSafetyError) throw error;
+    validateGeneration({ ...payload, model: baseModel(model.id) }, kind, "business");
+  } catch {
     fail();
   }
   if (assetIds?.length) {
@@ -337,7 +335,7 @@ async function normalizedParameters(kind: BusinessKind, parameters: Record<strin
   return payload;
 }
 
-async function reserveGeneration(user: UserRow, account: BusinessAccount, credentialId: string, submission: ReturnType<typeof validateSubmission>, model: BusinessModel) {
+async function reserveGeneration(user: UserRow, account: BusinessAccount, credentialId: string, submission: ReturnType<typeof validateSubmission>, model: BusinessModel, risk: PromptSafetyCategory | null) {
   const client = await sql.connect();
   try {
     await client.query("BEGIN");
@@ -353,9 +351,9 @@ async function reserveGeneration(user: UserRow, account: BusinessAccount, creden
         and coalesce(submitted_at,created_at)<now()-interval '${STATUS_GRACE_SECONDS} seconds')`, [account.id, pending]);
     if (Number(count.rows[0]?.count ?? 0) >= 4) fail("too_many_concurrent", 429);
     const reuseInput = snapshotBusinessGeneration(submission.parameters, submission.editor, model.dedicatedVideo?.family === "wan3.0" || model.dedicatedVideo?.family === "happywan");
-    const inserted = await client.query<BusinessGenerationRow>(`insert into business_generations(id,account_id,user_id,credential_id,client_request_id,kind,model,prompt,nsfw,status,output)
-      values($1,$2,$3,$4,$5,$6,$7,$8,$9,'submitting',$10::jsonb) returning *`,
-    [randomUUID(), account.id, user.id, credentialId, submission.clientRequestId, submission.kind, model.id, submission.parameters.prompt, model.nsfw, JSON.stringify({ reuseInput })]);
+    const inserted = await client.query<BusinessGenerationRow>(`insert into business_generations(id,account_id,user_id,credential_id,client_request_id,kind,model,prompt,nsfw,status,output,risk_category)
+      values($1,$2,$3,$4,$5,$6,$7,$8,$9,'submitting',$10::jsonb,$11) returning *`,
+    [randomUUID(), account.id, user.id, credentialId, submission.clientRequestId, submission.kind, model.id, submission.parameters.prompt, model.nsfw, JSON.stringify({ reuseInput }), risk]);
     await client.query("COMMIT");
     return { row: inserted.rows[0], duplicate: false };
   } catch (error) { await client.query("ROLLBACK"); throw error; }
@@ -522,8 +520,10 @@ export async function createBusinessGeneration(user: UserRow, account: BusinessA
   const model = catalog.models.find(item => item.id === submission.parameters.model && item.modality === submission.kind);
   if (!model) fail("model_unavailable", 400);
   assertBusinessGenerationAge(model, user);
+  const policy = businessPromptReviewPolicy(submission.parameters.prompt, submission.parameters.negative_prompt, model.nsfw);
+  if (policy.blocked) fail("prompt_blocked");
   const payload = await normalizedParameters(submission.kind, submission.parameters, model, user.id, account.id, credential);
-  const reservation = await reserveGeneration(user, account, credential.id, submission, model);
+  const reservation = await reserveGeneration(user, account, credential.id, submission, model, policy.category);
   if (reservation.duplicate) { assertBusinessGenerationAge(reservation.row, user); return reservation; }
   if (schedule) {
     schedule(async () => {

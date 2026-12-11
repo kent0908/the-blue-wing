@@ -51,6 +51,15 @@ export function checkPromptSafety(...values: unknown[]): PromptSafetyResult {
   return { allowed: true };
 }
 
+/** Studio topic matches are review signals. Retain child safeguards in adult and sexual contexts. */
+export function businessPromptReviewPolicy(prompt: unknown, negative: unknown, adultModel: boolean) {
+  const result = checkPromptSafety(prompt);
+  const negativeResult = checkPromptSafety(negative);
+  const category = !result.allowed ? result.category : !negativeResult.allowed ? negativeResult.category : null;
+  const sexualContext = typeof prompt === "string" && /性行[為为]|性愛|性爱|色情|裸[體体露]|性描写|性的|全裸|\b(?:sex(?:ual(?:ly)?)?|porn\w*|naked|nude|nudity|explicit sex)\b/iu.test(prompt.normalize("NFKC"));
+  return { category, blocked: !result.allowed && result.category === "minors" && (adultModel || sexualContext) };
+}
+
 export class PromptSafetyError extends Error {
   readonly status = 400;
   readonly type = "content_policy_error";

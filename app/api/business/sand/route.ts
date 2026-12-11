@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { assertBusinessOrigin, businessErrorResponse, businessJson, readBusinessJson, requireBusiness } from "@/lib/business";
 import { decryptBusinessSecret, encryptBusinessSecret } from "@/lib/businessSecrets";
 import { batchFile, isBatchId, SAND_BATCH_URL } from "@/lib/sandBatch";
-import { checkPromptSafety } from "@/lib/promptSafety";
+import { businessPromptReviewPolicy } from "@/lib/promptSafety";
 import { savePromptAttempt, settleSandAttempt } from "@/lib/businessPromptReview";
 
 export const runtime = "nodejs";
@@ -59,11 +59,14 @@ async function handle(req: NextRequest) {
       form = batchFile(draft) ?? undefined;
       const invalid = typeof attempt !== "string" || !/^[0-9a-f-]{36}$/i.test(attempt) || !form;
       const credential = typeof draft === "string" && ((key.length >= 8 && draft.includes(key)) || /\b(?:sk|csk)-[A-Za-z0-9_-]{16,}/i.test(draft));
-      const risk = !invalid && typeof draft === "string" ? checkPromptSafety(...draft.split(/\r?\n/)) : undefined;
-      const reason = invalid ? "invalid_batch" : credential ? "credential_in_prompt" : risk && !risk.allowed ? risk.category : undefined;
+      const policies = !invalid && !credential && typeof draft === "string"
+        ? draft.split(/\r?\n/).map(line => businessPromptReviewPolicy(line, undefined, false)) : [];
+      const blocked = policies.find(policy => policy.blocked);
+      const risk = blocked?.category ?? policies.find(policy => policy.category)?.category;
+      const reason = invalid ? "invalid_batch" : credential ? "credential_in_prompt" : blocked ? "prompt_blocked" : undefined;
       if (typeof draft === "string" && draft.trim()) investigationId = await savePromptAttempt({
         accountId: account.id, userId: user.id, source: "sand", requestId: attempt, model: "magi-2",
-        prompt: draft, status: reason ? "blocked" : "submitted", reason, credential,
+        prompt: draft, status: reason ? "blocked" : "submitted", reason, risk, credential,
       });
       if (invalid || reason) return businessJson({ code: invalid ? "invalid_batch" : "prompt_blocked", requestId: investigationId }, 400);
       headers.set("Idempotency-Key", attempt);

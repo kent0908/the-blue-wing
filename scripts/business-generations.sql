@@ -28,6 +28,7 @@ create table if not exists business_generations (
   provider_output jsonb,
   output jsonb,
   error_code text,
+  risk_category text check (risk_category in ('minors','drugs')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   reconcile_after timestamptz,

@@ -24,7 +24,7 @@ const assert = require('node:assert/strict');
           const p=route.request().postDataJSON();
           if(p.action==='original'){reads++;assert.ok(allowed);return route.fulfill({json:{prompt:'Fixture original',negative:null}});}
           assert.equal(p.account,'studio');assert.equal(p.request,'receipt');assert.equal(p.risks,true);
-          return route.fulfill({json:{allowed,more:false,records:[{id:'record',origin:'attempt',source:'sand',email:'user@fixture.invalid',company_name:'Studio',model:'magi-2',created_at:'2026-12-11',status:'blocked',reason:'drugs',request_id:'receipt',receipts:[]}]}});
+          return route.fulfill({json:{allowed,more:false,records:[{id:'record',origin:'attempt',source:'sand',email:'user@fixture.invalid',company_name:'Studio',model:'magi-2',created_at:'2026-12-11',status:'accepted',reason:null,risk_category:'drugs',request_id:'receipt',receipts:[]}]}});
         }
         return route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"><div id="app"></div><script src="/app.js"></script>'});
       });
@@ -32,6 +32,7 @@ const assert = require('node:assert/strict');
       await page.getByRole('searchbox').nth(0).fill('studio');await page.getByRole('searchbox').nth(1).fill('receipt');
       await page.getByRole('checkbox').check();await page.locator('form button').click();
       const row=page.locator('article');await row.waitFor();assert.equal(await row.getByRole('button').count(),0);
+      assert.match(await row.innerText(), /毒品|drugs rule|薬物/u);
       allowed=true;await page.locator('form button').click();await row.getByRole('button').click();
       await page.getByText('Fixture original',{exact:true}).waitFor();await row.getByRole('button').click();
       assert.equal(await page.getByText('Fixture original',{exact:true}).count(),0);assert.equal(reads,1);

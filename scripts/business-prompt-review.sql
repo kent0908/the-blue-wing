@@ -17,6 +17,8 @@ create table if not exists business_prompt_attempts (
   created_at timestamptz not null default now(),
   foreign key (account_id,user_id) references business_accounts(id,user_id)
 );
+alter table business_prompt_attempts add column if not exists risk_category text check (risk_category in ('minors','drugs'));
+alter table business_generations add column if not exists risk_category text check (risk_category in ('minors','drugs'));
 create index if not exists business_prompt_attempts_account_date on business_prompt_attempts(account_id,created_at desc);
 create index if not exists business_prompt_attempts_client on business_prompt_attempts(client_request_id);
 create index if not exists business_prompt_attempts_provider on business_prompt_attempts(provider_id);

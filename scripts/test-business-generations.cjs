@@ -38,7 +38,7 @@ async function query(q,p=[]){q=q.replace(/\s+/g,' ').toLowerCase();
  if(q.startsWith('select count(*)'))return {rows:[{count:String(jobs.filter(j=>j.account_id===p[0]&&p[1].includes(j.status)&&
    !(j.status==='submitting'&&Date.now()-new Date(j.submitted_at??j.created_at).getTime()>=360_000)&&
    !(j.status==='processing'&&!j.provider_task_id&&!j.provider_output&&Date.now()-new Date(j.submitted_at??j.created_at).getTime()>=120_000)).length)}]};
- if(q.startsWith('insert into business_generations')){const row={id:p[0],account_id:p[1],user_id:p[2],credential_id:p[3],client_request_id:p[4],kind:p[5],model:p[6],prompt:p[7],nsfw:p[8],status:'submitting',provider_task_id:null,provider_output:null,output:p[9]?JSON.parse(p[9]):null,error_code:null,provider_request_id:null,provider_http_status:null,provider_request_ids:[],provider_receipt_count:0,submitted_at:null,completed_at:null,duration_ms:null,created_at:new Date().toISOString(),updated_at:new Date().toISOString()};jobs.push(row);return {rows:[clone(row)]};}
+ if(q.startsWith('insert into business_generations')){const row={id:p[0],account_id:p[1],user_id:p[2],credential_id:p[3],client_request_id:p[4],kind:p[5],model:p[6],prompt:p[7],nsfw:p[8],risk_category:p[10],status:'submitting',provider_task_id:null,provider_output:null,output:p[9]?JSON.parse(p[9]):null,error_code:null,provider_request_id:null,provider_http_status:null,provider_request_ids:[],provider_receipt_count:0,submitted_at:null,completed_at:null,duration_ms:null,created_at:new Date().toISOString(),updated_at:new Date().toISOString()};jobs.push(row);return {rows:[clone(row)]};}
  if(q.startsWith('select * from business_generations')){if(q.includes('client_request_id=$3'))return {rows:jobs.filter(j=>j.account_id===p[0]&&j.user_id===p[1]&&j.client_request_id===p[2]&&(p.length===3||p[3]||!j.nsfw)).map(clone)};if(q.includes('id=$1 and account_id=$2'))return {rows:jobs.filter(j=>j.id===p[0]&&j.account_id===p[1]&&j.user_id===p[2]).map(clone)};return {rows:jobs.filter(j=>j.account_id===p[0]&&j.user_id===p[1]&&(p[2]||!j.nsfw)).map(clone)};}
  if(q.startsWith("select jsonb_build_object('reuseinput'"))return {rows:jobs.filter(j=>j.id===p[0]&&j.account_id===p[1]&&j.user_id===p[2]).map(({output,nsfw})=>({output:{reuseInput:clone(output?.reuseInput)??null},nsfw}))};
  if(q.startsWith('select id,content_type,size from assets'))return {rows:assetRows.filter(a=>a.user_id===p[0]&&p[1].includes(a.id))};
@@ -202,7 +202,25 @@ let count=0;async function test(name,fn){reset();exactImageCalls=0;await fn();co
  await test('NSFW creation and duplicate replay require adult verification',async()=>{adult=false;assert.equal((await send(body(1,'video',{model:'NSFW-SIRAYA-Seedance-2.5'}))).status,403);assert.equal(providerCalls,0);adult=true;await send(body(1,'video',{model:'NSFW-SIRAYA-Seedance-2.5'}));adult=false;assert.equal((await send(body(1,'video',{model:'NSFW-SIRAYA-Seedance-2.5'}))).status,403);assert.equal(providerCalls,1)});
  await test('NSFW poll checks age independently and never queries vendor while under age',async()=>{await send(body(1,'video',{model:'NSFW-SIRAYA-Seedance-2.5'}));adult=false;assert.equal((await get(jobs[0].id)).status,403);assert.equal(lookupCalls,1)});
  await test('NSFW history hidden until adult verification',async()=>{await send(body(1,'video',{model:'NSFW-SIRAYA-Seedance-2.5'}));adult=false;const response=await routes.GET(new NextRequest('https://fixture.invalid/api/business/generations'));assert.deepEqual((await response.json()).generations,[])});
- await test('blocked minor prompt rejected before any reservation or provider I/O',async()=>{assert.equal((await send(body(1,'image',{prompt:'a 15 years old person'}))).status,400);assert.equal(providerCalls,0);assert.equal(jobs.length,0)});
+ await test('business topic matches reach the provider unchanged and retain review flags',async()=>{
+   for (const [i,kind,model,prompt,category] of [
+     [1,'image','Dola-Seedream-5.0-pro','Children paint a mural in art class.','minors'],
+     [2,'video','ByteDance-Seedance-1.5-pro','A public health film about drug prevention.','drugs'],
+     [3,'text','deepseek-v4.1-flash','Write a school play for teenagers.','minors']
+   ]) {
+     const result=await send(body(i,kind,{model,prompt}));assert.equal(result.status,201);
+     assert.equal(jobs.find(job=>job.model===model).risk_category,category);
+     assert.equal(kind==='text'?lastPayload.messages[0].content:lastPayload.prompt,prompt);
+     assert.equal(lastPayload.risk_category,undefined);
+   }
+   assert.equal(providerCalls,3);
+   const {validateGeneration}=load('lib/generationValidation.ts');
+   assert.throws(()=>validateGeneration({model:'ByteDance-Seedance-1.5-pro',prompt:'A public health film about drug prevention.'},'video'),e=>e.code==='prompt_blocked');
+ });
+ await test('child safeguards remain active in adult contexts',async()=>{
+   assert.equal((await send(body(1,'video',{model:'NSFW-SIRAYA-Seedance-2.5',prompt:'A group of minors.'}))).status,400);
+   assert.equal(providerCalls,0);assert.equal(jobs.length,0);
+ });
  await test('arbitrary URL, passthrough, draft, foreign credential and task IDs rejected',async()=>{for(const parameters of [{image:'https://evil.invalid/image'},{extra_body:{url:'https://evil.invalid'}},{draft:true},{credentialId:uuid(9)},{provider_task_id:'other-job'},{endpoint:'https://evil.invalid'}])assert.equal((await send(body(1,'image',parameters))).status,400);assert.equal(providerCalls,0)});
  await test('pasted credentials never reach plaintext prompts, history or provider',async()=>{for(const prompt of ['A city sk-fixture_not_a_real_secret_value','A city CSK-fixture_not_a_real_secret_value'])assert.equal((await send(body(1,'image',{prompt}))).status,400);assert.equal(jobs.length,0);assert.equal(providerCalls,0)});
  await test('unknown/disabled/wrong modality model rejected before reservation',async()=>{for(const model of ['unreviewed-video','SIRAYA-Seedance-2.5','retired-image'])assert.equal((await send(body(1,'image',{model}))).status,400);assert.equal(jobs.length,0)});
