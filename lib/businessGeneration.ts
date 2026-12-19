@@ -7,7 +7,7 @@ import { BusinessError, getBusinessCredential, type BusinessAccount } from "./bu
 import { assertBusinessSeedanceReferences, buildBusinessSeedancePayload, getSeedanceCapability, type BusinessSeedanceCapability, type BusinessSeedanceMode } from "./businessSeedance";
 import { assertBusinessImageParameters, getBusinessImageCapability, type BusinessImageControl } from "./businessImageCapabilities";
 import { buildBusinessModelCatalog } from "./businessModelCatalog";
-import { buildBusinessDedicatedVideoPayload, getBusinessDedicatedVideoCapability, type BusinessDedicatedVideoCapability } from "./businessDedicatedVideo";
+import { buildBusinessDedicatedVideoPayload, getBusinessDedicatedVideoCapability, isHappyWanModel, type BusinessDedicatedVideoCapability } from "./businessDedicatedVideo";
 import { buildBusinessWan3Payload, getBusinessWan3Capability, isBusinessWan3SpicyModel, WAN3_MAX_REFERENCE_SECONDS, wan3ReferenceVideoExtension } from "./businessWan3";
 import { buildBusinessZImagePayload, type BusinessZImageCapability } from "./businessZImage";
 import { getBusinessProviderAsset, resolveBusinessProviderAssets, type BusinessProviderAssetReference } from "./businessProviderAssets";
@@ -394,7 +394,7 @@ async function persistBusinessMedia(source: string, row: BusinessGenerationRow, 
     if (data[2].length > maxBytes * 1.4) fail("storage_unavailable", 503);
     bytes = Buffer.from(data[2], "base64"); contentType = data[1];
   } else {
-    const veoContent = kind === "video" && ["veo-3.1-generate-001", "happywan", "happywan-prime"].includes(row.model) && row.provider_task_id &&
+    const veoContent = kind === "video" && usesVideoContentEndpoint(row.model) && row.provider_task_id &&
       source === veoContentUrl(row.provider_task_id);
     if (veoContent && !providerKey) fail("storage_unavailable", 503);
     const response = await fetch(source, { signal: AbortSignal.timeout(120000), redirect: "error",
@@ -410,6 +410,10 @@ async function persistBusinessMedia(source: string, row: BusinessGenerationRow, 
   const ext = contentType === "image/jpeg" ? "jpg" : contentType === "video/quicktime" ? "mov" : contentType.split("/")[1];
   const blob = await put(`business/${row.account_id}/${row.nsfw ? "adult" : "standard"}/${row.id}-${randomUUID()}.${ext}`, bytes, { access: "private", contentType, addRandomSuffix: false });
   return `/api/business/media/${blob.pathname.slice("business/".length)}`;
+}
+
+function usesVideoContentEndpoint(model: string) {
+  return model === "veo-3.1-generate-001" || isHappyWanModel(model);
 }
 
 function veoContentUrl(taskId: string) {
@@ -725,7 +729,7 @@ export async function getBusinessGeneration(user: UserRow, account: BusinessAcco
   const stale = ageSeconds >= STATUS_MAX_UNAVAILABLE_SECONDS;
   try {
     if (row.provider_output && !recovering) {
-      const needsKey = ["veo-3.1-generate-001", "happywan", "happywan-prime"].includes(row.model) && row.provider_task_id &&
+      const needsKey = usesVideoContentEndpoint(row.model) && row.provider_task_id &&
         row.provider_output.videoUrl === veoContentUrl(row.provider_task_id);
       const key = needsKey ? await getBusinessCredential(user.id, account.id, row.credential_id) : null;
       if (needsKey && !key) return await updateGeneration(row, "failed", null, "credential_missing");
@@ -751,7 +755,7 @@ export async function getBusinessGeneration(user: UserRow, account: BusinessAcco
     if (!record(result)) return stale && !recovering ? await updateGeneration(row, "unknown", null, "outcome_unknown") : row;
     const status = typeof result.status === "string" ? result.status.toLowerCase() : "";
     const completed = ["completed", "succeeded", "success"].includes(status);
-    const url = videoUrl(result, row.model) ?? (completed && ["veo-3.1-generate-001", "happywan", "happywan-prime"].includes(row.model) ? veoContentUrl(row.provider_task_id) : null);
+    const url = videoUrl(result, row.model) ?? (completed && usesVideoContentEndpoint(row.model) ? veoContentUrl(row.provider_task_id) : null);
     const failure = terminalVideoError(result);
     if (failure) row = await updateGeneration(row, "failed", null, failure);
     else if (url && (completed || !recovering)) {

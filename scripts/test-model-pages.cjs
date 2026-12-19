@@ -56,6 +56,12 @@ function load(file){
  }
  // Every current release has a public guide and every guide's specs use the executable adapter.
  for(const id of ["kling-4.0","kling-4.0-flash","Dola-Seedream-5.5","SIRAYA-Seedance-2.5-flash","z-image-spicy","z-image-spicy-pro"])assert.ok(newPages.some(p=>p.id===id));
- console.log("PASS model release coverage, 21 three-language page renders, metadata, grants, business pricing and visible FAQ/schema parity");
+ for(const id of ["happywan-spicy","happywan-prime-spicy"]){
+   const p=catalog.modelPageBySlug(id);
+   assert.equal(p.id,id);
+   assert.equal(p.workspace,"business");
+   assert.equal(catalog.modelSpecs(p).maxSeconds,45);
+ }
+ console.log("PASS model release coverage, "+newPages.length*3+" localized page renders, metadata, grants, business pricing and visible FAQ/schema parity");
 })().catch(e=>{console.error(e);process.exitCode=1});
 function escape(s){return s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#x27;");}

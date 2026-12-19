@@ -37,9 +37,14 @@ export interface BusinessDedicatedVideoCapability {
 }
 const STANDARD_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
 const HAPPY_RATIOS = [...STANDARD_RATIOS, "4:5", "5:4", "9:21"];
+// Exact SIRAYA grants. Do not infer new tiers or fall back to a non-adult model.
+export const HAPPYWAN_MODELS = ["happywan", "happywan-prime", "happywan-spicy", "happywan-prime-spicy"] as const;
+export function isHappyWanModel(id: string) {
+  return HAPPYWAN_MODELS.some(model => model === id);
+}
 export function getBusinessDedicatedVideoCapability(model: string | null | undefined): BusinessDedicatedVideoCapability | undefined {
   const id = model ?? "";
-  if (id === "happywan" || id === "happywan-prime") return {
+  if (isHappyWanModel(id)) return {
     family: "happywan", capability: "text-to-video", resolutions: ["480p", "720p", "1080p"], defaultResolution: "1080p",
     minSeconds: 2, maxSeconds: 45, defaultSeconds: 5, autoDuration: true, sourceDuration: false,
     aspectRatios: ["adaptive", ...STANDARD_RATIOS], aspectRatioFromSource: false,

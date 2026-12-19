@@ -314,7 +314,7 @@ function reviewWan3(context) {
     ['image on text model','happyhorse-1.1-t2v',1,()=>{}],
   ]) {const result=dedicatedContext(model,count);configure(result.context);result.context.requestConfirmation(event);assert.equal(result.context.confirmation,null,`${name} cannot open paid confirmation`);assert.equal(result.uuids(),0);assert.equal(result.calls.length,0);}
 
-  for (const model of ['happywan', 'happywan-prime']) {
+  for (const model of ['happywan', 'happywan-prime', 'happywan-spicy', 'happywan-prime-spicy']) {
     const {context:c} = dedicatedContext(model, 2);
     Object.assign(c.dedicatedOptions, { mode: 'first-last-frame', seed: '42', promptExtend: true });
     reviewWan3(c);

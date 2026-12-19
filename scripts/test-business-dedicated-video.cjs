@@ -24,7 +24,7 @@ test('only exact reviewed model identifiers gain a dedicated BYOK contract', () 
   for (const id of ['happyhorse-1.1-video-edit', 'wan2.7-guessed', 'wan2.7-r2v-preview', 'wan3.0-video', 'NSFW-wan2.7-r2v', 'HAPPYHORSE-1.1-T2V', 'wan2.2-i2v-spicy-preview', 'wan2.7-r2v-spicy', null, undefined]) assert.equal(caps(id), undefined);
 });
 test('HappyWan tiers use the published frame and mixed media contracts', () => {
-  for (const model of ['happywan', 'happywan-prime']) {
+  for (const model of ['happywan', 'happywan-prime', 'happywan-spicy', 'happywan-prime-spicy']) {
     const input = base(model);
     assert.equal(build(input, []).model, model);
     const frames = build({ ...input, mode: 'first-last-frame' }, images(2));
