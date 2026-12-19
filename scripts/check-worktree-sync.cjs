@@ -67,12 +67,16 @@ function check({ cwd = process.cwd(), prePush = false, remote = 'origin', input 
   const common = git(current,['rev-parse','--path-format=absolute','--git-common-dir']).trim();
   if(path.basename(common)!=='.git')stop('無法辨識主要工作目錄的 Git 資料夾。');
   const primary=fs.realpathSync(path.dirname(common));
+  // A release checkout named the-blue-wing has a separate sibling Codex checkout.
+  // Only that exact sibling qualifies, never an arbitrary feature checkout.
+  const blueWing = path.basename(primary) === 'the-blue-wing'
+    ? path.join(path.dirname(primary), 'blue-wing') : primary;
   const required = ['blue-wing', 'blue-wing-claude'].map(name => {
-    const matches = found.filter(w => path.basename(w.path.replace(/\\/g, '/')) === name && (name !== 'blue-wing' || fs.realpathSync(w.path) === primary));
+    const matches = found.filter(w => path.basename(w.path.replace(/\\/g, '/')) === name && (name !== 'blue-wing' || fs.realpathSync(w.path) === blueWing));
     if (matches.length !== 1) stop(`找不到唯一的必要工作目錄 ${name}；請確認 git worktree list。`);
     return matches[0].path;
   });
-  const paths = [...new Set([...required, current])];
+  const paths = [...new Set([...required, current, primary.replace(/\\/g, '/')])];
   paths.forEach(p => ensureClean(p, head));
   try {
     // Fetch changes refs only, never worktree files. No '+' forced ref update.
