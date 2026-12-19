@@ -30,6 +30,7 @@ export function modelBadgeFor(id: string): ModelBadge {
   if (/kling/.test(stripped)) return { letter: "K", bg: "#2f1c1c", fg: "#ff9b7f" };
   if (/hailuo|minimax/.test(stripped)) return { letter: "M", bg: "#241a38", fg: "#c79bff" };
   if (/luma/.test(stripped)) return { letter: "L", bg: "#1c2f26", fg: "#7fe0ac" };
+  if (/^happywan(?:-|$)/.test(stripped)) return { letter: "HW", bg: "#1c2f26", fg: "#7fe0ac" };
   if (/happyhorse/.test(stripped)) return { letter: "H", bg: "#3a2410", fg: "#f2a65c" };
   return FALLBACK;
 }

@@ -22,6 +22,7 @@ function load(file){
  const newPages=catalog.MODEL_PAGES.filter(p=>p.workspace==="business");
  assert.equal(new Set(catalog.MODEL_PAGES.map(p=>p.slug)).size,catalog.MODEL_PAGES.length);
  for(const p of newPages){
+  if(p.id.startsWith("happywan")) assert.equal(load("lib/modelBadge.ts").modelBadgeFor(p.id).letter,"HW");
   assert.ok(biz.buildBusinessModelCatalog({data:[{id:p.id}]}).models.some(m=>m.id===p.id));
   assert.equal(catalog.modelPricing(p,[{modelId:p.id,active:true,credits:999}]),null);
   for(const key of [p.tagline,p.blurb,...p.bestFor,...p.notFor,...(p.faqs??[]).flatMap(f=>[f.question,f.answer])]){
