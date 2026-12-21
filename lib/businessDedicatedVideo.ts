@@ -10,7 +10,7 @@
  */
 export type BusinessDedicatedVideoMode = "freestyle" | "text-to-video" | "image-to-video" | "first-last-frame" | "subject-reference" | "video-edit" | "video-extend";
 export interface BusinessDedicatedVideoCapability {
-  family: "wan2.2" | "wan2.7" | "wan3.0" | "happyhorse" | "happywan";
+  family: "wan2.2" | "wan2.7" | "wan3.0" | "happyhorse" | "happywan" | "kling4.5" | "magi2";
   capability: "text-to-video" | "image-to-video" | "subject-reference" | "video-edit";
   resolutions: string[];
   minSeconds: number;
@@ -39,6 +39,23 @@ const STANDARD_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"];
 const HAPPY_RATIOS = [...STANDARD_RATIOS, "4:5", "5:4", "9:21"];
 export function getBusinessDedicatedVideoCapability(model: string | null | undefined): BusinessDedicatedVideoCapability | undefined {
   const id = model ?? "";
+  // SIRAYA text-to-video/kling and text-to-video/magi-2, 2026-12-21.
+  if (id === "kling-4.5-preview" || id === "magi-2") {
+    const magi = id === "magi-2";
+    return {
+      family: magi ? "magi2" : "kling4.5", capability: "text-to-video",
+      resolutions: magi ? ["1080p"] : ["1080p", "480p"], defaultResolution: "1080p",
+      minSeconds: magi ? 4 : 3, maxSeconds: magi ? 30 : 45, defaultSeconds: 5,
+      autoDuration: magi, sourceDuration: false, aspectRatioFromSource: false,
+      aspectRatios: [...STANDARD_RATIOS, "adaptive"], supportsAudio: true,
+      maxReferenceImages: magi ? 10 : 2, maxReferenceVideos: magi ? 5 : 0, maxReferenceAudio: magi ? 5 : 0,
+      acceptsReferenceOrder: true, supportsPersonalReferences: magi, promptMaxChars: magi ? 12000 : 2500,
+      modes: magi ? ["text-to-video", "image-to-video", "first-last-frame", "subject-reference"]
+        : ["text-to-video", "image-to-video", "first-last-frame"],
+      ...(!magi && { referenceImageRules: { minSide: 300, maxBytes: 30 * 1024 * 1024,
+        mimeTypes: ["image/jpeg", "image/png"], minAspectRatio: 0.4, maxAspectRatio: 2.5 } }),
+    };
+  }
   if (id === "happywan" || id === "happywan-prime") return {
     family: "happywan", capability: "text-to-video", resolutions: ["480p", "720p", "1080p"], defaultResolution: "1080p",
     minSeconds: 2, maxSeconds: 45, defaultSeconds: 5, autoDuration: true, sourceDuration: false,
@@ -162,7 +179,7 @@ export function assertBusinessDedicatedVideoReferences(caps: BusinessDedicatedVi
 export function buildBusinessDedicatedVideoPayload(parameters: Record<string, unknown>, refs: readonly ResolvedBusinessDedicatedVideoReference[]): Record<string, unknown> {
   const caps = getBusinessDedicatedVideoCapability(typeof parameters.model === "string" ? parameters.model : undefined);
   if (!caps) bad();
-  if (caps.family === "happywan") return buildHappyWan(parameters, refs, caps);
+  if (caps.family === "happywan" || caps.family === "magi2" || caps.family === "kling4.5") return buildFrameVideo(parameters, refs, caps);
   const wan = caps.family === "wan2.7";
   const wan22 = caps.family === "wan2.2";
   const editing = caps.capability === "video-edit";
@@ -222,8 +239,13 @@ export function buildBusinessDedicatedVideoPayload(parameters: Record<string, un
   return payload;
 }
 
-function buildHappyWan(p: Record<string, unknown>, refs: readonly ResolvedBusinessDedicatedVideoReference[], caps: BusinessDedicatedVideoCapability): Record<string, unknown> {
-  const allowed = ["model", "mode", "prompt", "seconds", "resolution", "aspect_ratio", "generate_audio", "watermark"];
+function buildFrameVideo(p: Record<string, unknown>, refs: readonly ResolvedBusinessDedicatedVideoReference[], caps: BusinessDedicatedVideoCapability): Record<string, unknown> {
+  const magi = caps.family === "magi2", kling = caps.family === "kling4.5";
+  const allowed = ["model", "mode", "prompt", "seconds", "resolution", "aspect_ratio", "generate_audio"];
+  if (magi) allowed.push("seed", "prompt_extend");
+  else if (!kling) allowed.push("watermark");
+  if (kling && p.generate_audio === false) bad();
+  if (magi && p.seed !== undefined && (typeof p.seed !== "number" || !Number.isSafeInteger(p.seed) || p.seed < -1 || p.seed > 4294967295)) bad();
   if (Object.keys(p).some(key => !allowed.includes(key)) ||
       typeof p.prompt !== "string" || !p.prompt.trim() || p.prompt.length > caps.promptMaxChars) bad();
   const mode = (p.mode ?? "text-to-video") as BusinessDedicatedVideoMode;
@@ -233,10 +255,10 @@ function buildHappyWan(p: Record<string, unknown>, refs: readonly ResolvedBusine
   const ratio = p.aspect_ratio ?? "adaptive";
   const resolution = p.resolution ?? caps.defaultResolution!;
   if (!caps.modes.includes(mode) || typeof seconds !== "number" || !Number.isSafeInteger(seconds) ||
-      (seconds !== -1 && (seconds < 2 || seconds > 45)) || (edit && seconds !== -1) ||
+      (seconds === -1 ? !caps.autoDuration : seconds < caps.minSeconds || seconds > caps.maxSeconds) || (edit && seconds !== -1) ||
       typeof ratio !== "string" || !caps.aspectRatios.includes(ratio) || ((edit || extend) && ratio !== "adaptive") ||
       typeof resolution !== "string" || !caps.resolutions.includes(resolution)) bad();
-  for (const key of ["generate_audio", "watermark"]) if (p[key] !== undefined && typeof p[key] !== "boolean") bad();
+  for (const key of ["generate_audio", "watermark", "prompt_extend"]) if (p[key] !== undefined && typeof p[key] !== "boolean") bad();
   const counts = { image: 0, video: 0, audio: 0 };
   for (const ref of refs) {
     if (!ref || !Object.hasOwn(counts, ref.type) || ref.voiceUrl !== undefined || typeof ref.url !== "string" || !ref.url.startsWith("https://") || !validResolvedUrl(ref.url, ref.type)) bad();
@@ -247,10 +269,16 @@ function buildHappyWan(p: Record<string, unknown>, refs: readonly ResolvedBusine
       (frames && (counts.image !== (mode === "first-last-frame" ? 2 : 1) || counts.video || counts.audio)) ||
       (edit && counts.video !== 1) || (extend && (!counts.video || counts.audio || counts.image))) bad();
   const payload: Record<string, unknown> = { model: p.model, prompt: p.prompt, seconds, resolution, aspect_ratio: ratio,
-    generate_audio: p.generate_audio ?? true, watermark: p.watermark ?? false, async: true };
+    generate_audio: p.generate_audio ?? true, async: true };
+  if (kling && frames) delete payload.aspect_ratio;
+  if (magi) {
+    if (mode === "subject-reference") payload.prompt = p.prompt.replace(/\bImage\s+(\d+)\b/gi, "@Image$1");
+    if (p.seed !== undefined) payload.seed = p.seed;
+    if (p.prompt_extend !== undefined) payload.prompt_extend = p.prompt_extend;
+  } else if (!kling) payload.watermark = p.watermark ?? false;
   if (frames) payload.frame_images = refs.map((ref, i) => ({ frame_type: i ? "last_frame" : "first_frame", image_url: ref.url }));
   else if (refs.length) {
-    payload.reference_task_type = edit ? "edit" : extend ? "extend" : "reference";
+    if (!magi) payload.reference_task_type = edit ? "edit" : extend ? "extend" : "reference";
     payload.input_references = refs.map(({type, url}) => ({ type, url }));
   }
   return payload;

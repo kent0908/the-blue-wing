@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import TemplatePreview from '@/components/TemplatePreview';
 import { CANVAS_PREVIEWS } from '@/lib/officialTemplates';
 import OfficialTemplates from '@/components/OfficialTemplates';
+import { HomeSeason, ScreeningRoom, Archive } from "@/components/FilmSeason";
 import HeroCarousel from "@/components/HeroCarousel";
 import IndustryCreativeHub from "@/components/IndustryCreativeHub";
 import { SeedanceDraftHomeEntry } from "@/components/SeedanceDraftShowcase";
@@ -102,15 +103,37 @@ export default function HomePage() {
   return (
     <div className={`${styles.home} relative h-full overflow-y-auto`}>
       <div className={styles.container}>
+        <ScreeningRoom><HomeSeason /></ScreeningRoom>
+        <div className="pointer-events-none mb-10 flex flex-col items-center justify-center gap-3 xl:flex-row">
+          <div className="pointer-events-auto flex w-full max-w-[600px] items-center gap-3 rounded-full border border-[#2a2a2a] bg-[#161616] py-2 pl-3 pr-2">
+            <button aria-label={t.home.toAssets} onClick={() => router.push("/assets")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#242424] text-[#9a9a9a] transition-colors hover:text-white">
+              <IconPlus className="h-4 w-4" />
+            </button>
+            <input
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && start()}
+              placeholder={t.home.placeholder}
+              className="min-w-0 flex-1 bg-transparent text-[14px] text-white placeholder:text-[#6d6d6d] focus:outline-none"
+            />
+            <button
+              onClick={start}
+              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-[#f4f4ed] px-4 text-[13.5px] font-semibold text-[#111] hover:bg-white"
+            >
+              <IconSparkle className="h-4 w-4" />
+              {t.home.start}
+            </button>
+          </div>
+        </div>
         <IndustryCreativeHub />
-        <HeroCarousel />
+        <Archive><HeroCarousel /></Archive>
 
         <div className={styles.models}>
           <Link
-            href="/studio?mode=video&model=SIRAYA-Seedance-2.5"
+            href="/models/seedance-2-6"
             className={styles.featuredModel}
           >
-            <div className="text-[15px] font-semibold text-[#d4e8e1]">{t.home.newVersion}</div>
+            <div className="text-[15px] font-semibold text-[#d4e8e1]">Seedance 2.6 · 4K</div>
             <div className="mt-3 flex items-center gap-1 text-[13px] text-[#d4e8e1]/80">
               {t.home.tryNow} <IconArrowRight className="h-3.5 w-3.5" />
             </div>
@@ -177,28 +200,6 @@ export default function HomePage() {
           </div>
         </section>
         <OfficialTemplates />
-      </div>
-
-      <div className="pointer-events-none sticky bottom-6 flex flex-col items-center justify-center gap-3 px-6 xl:flex-row">
-        <div className="pointer-events-auto flex w-full max-w-[600px] items-center gap-3 rounded-full border border-[#2a2a2a] bg-[#161616] py-2 pl-3 pr-2">
-          <button aria-label={t.home.toAssets} onClick={() => router.push("/assets")} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#242424] text-[#9a9a9a] transition-colors hover:text-white">
-            <IconPlus className="h-4 w-4" />
-          </button>
-          <input
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && start()}
-            placeholder={t.home.placeholder}
-            className="min-w-0 flex-1 bg-transparent text-[14px] text-white placeholder:text-[#6d6d6d] focus:outline-none"
-          />
-          <button
-            onClick={start}
-            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-[#f4f4ed] px-4 text-[13.5px] font-semibold text-[#111] hover:bg-white"
-          >
-            <IconSparkle className="h-4 w-4" />
-            {t.home.start}
-          </button>
-        </div>
       </div>
     </div>
   );

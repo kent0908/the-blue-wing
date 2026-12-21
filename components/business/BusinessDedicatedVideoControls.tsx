@@ -167,7 +167,9 @@ export default function BusinessDedicatedVideoControls({ capability, value, onCh
   const id = useId();
   const wan27 = capability.family === "wan2.7";
   const happywan = capability.family === "happywan";
-  const wan3 = capability.family === "wan3.0" || happywan;
+  const magi = capability.family === "magi2";
+  const kling45 = capability.family === "kling4.5";
+  const wan3 = capability.family === "wan3.0" || happywan || magi;
   const modes = capability.modes.filter(mode => MODE_KEYS[mode] !== undefined && (happywan || (mode !== "video-edit" && mode !== "video-extend")));
   const mode = value.mode === "freestyle" ? capability.capability : value.mode;
   const maximum = mode === "text-to-video" || mode === "video-extend" ? 0 : mode === "image-to-video" ? 1 : mode === "first-last-frame" ? 2 : capability.maxReferenceImages;
@@ -224,21 +226,21 @@ export default function BusinessDedicatedVideoControls({ capability, value, onCh
       {maximum > 0 || wan3 ? <>
         {onOpenAssets ? <button type="button" onClick={onOpenAssets}>{t.openAssets}</button> : null}
         {imageCount > maximum ? <p role="alert" className={styles.warning}>{t.referenceLimit}</p> : null}
-        <p className={styles.note}>{happywan ? t.happyWanMedia : wan3 ? t.wanVideoRules : t.assetsNote}</p>
-        {showVideos && !happywan ? <p className={styles.note}>{t.wanAudioRules}</p> : null}
-        {wan3 || wan22 ? <p className={styles.note}>{t.wan3ImageRules}</p> : !wan27 ? <p className={styles.note}>{t.happyRules}</p> : null}
+        <p className={styles.note}>{magi ? "MAGI-2 · 2–30 s / 30 s · @Image1" : kling45 ? "JPEG / PNG · ≥ 300 px · ≤ 30 MB · 2:5 – 5:2" : happywan ? t.happyWanMedia : wan3 ? t.wanVideoRules : t.assetsNote}</p>
+        {showVideos && !happywan && !magi ? <p className={styles.note}>{t.wanAudioRules}</p> : null}
+        {magi || kling45 ? null : wan3 || wan22 ? <p className={styles.note}>{t.wan3ImageRules}</p> : !wan27 ? <p className={styles.note}>{t.happyRules}</p> : null}
         {!wan27 && !wan3 && mode === "subject-reference" ? <p className={styles.note}>{t.happyReferenceInfo}</p> : null}
       </> : null}
     </div> : null}
-    <details className={styles.advanced}>
+    {!kling45 && <details className={styles.advanced}>
       <summary>{t.advanced}</summary>
       <div className={styles.body}>
-        {happywan || (!wan3 && !wan22) ? <>
+        {happywan || (!wan3 && !wan22 && !kling45) ? <>
           <label className={styles.check}><input type="checkbox" checked={value.watermark} onChange={event => update({ watermark: event.target.checked })} aria-describedby={`${id}-watermark-info`} /><span>{t.watermark}</span></label>
           <p id={`${id}-watermark-info`} className={styles.note}>{t.watermarkInfo}</p>
         </> : null}
         {!happywan && <><label className={styles.field} htmlFor={`${id}-seed`}>{t.seed}<input id={`${id}-seed`} type="text" inputMode="numeric" autoComplete="off" value={value.seed} onChange={event => update({ seed: event.target.value })} placeholder={t.seedPlaceholder} aria-describedby={`${id}-seed-info`} /></label>
-        <p id={`${id}-seed-info`} className={styles.note}>{wan3 || wan22 ? t.wan3Seed : wan27 ? t.seedWan : t.seedHappy}</p></>}
+        <p id={`${id}-seed-info`} className={styles.note}>{magi ? "−1 – 4294967295" : wan3 || wan22 ? t.wan3Seed : wan27 ? t.seedWan : t.seedHappy}</p></>}
         {!happywan && (wan22 || wan27 || wan3) ? <>
           <label className={styles.check}><input type="checkbox" checked={value.promptExtend} onChange={event => update({ promptExtend: event.target.checked })} aria-describedby={`${id}-extend-info`} /><span>{t.promptExtend}</span></label>
           <p id={`${id}-extend-info`} className={styles.note}>{capability.promptExtendSurcharged ? businessOperationsCopy(locale).promptRewriteSurcharge : t.promptExtendInfo}</p>
@@ -248,7 +250,7 @@ export default function BusinessDedicatedVideoControls({ capability, value, onCh
           </> : null}
         </> : null}
       </div>
-    </details>
-    <a className={styles.docs} href={`https://docs.siraya.ai/docs/api-reference/generative-model-api/${wan22 || wan27 && capability.capability === "image-to-video" ? "image-to-video" : "text-to-video"}/${happywan ? "happywan" : wan22 || wan27 || wan3 ? "wan" : "happyhorse"}/`} target="_blank" rel="noreferrer">{t.providerDocs} ↗</a>
+    </details>}
+    <a className={styles.docs} href={`https://docs.siraya.ai/docs/api-reference/generative-model-api/${wan22 || wan27 && capability.capability === "image-to-video" ? "image-to-video" : "text-to-video"}/${magi ? "magi-2" : kling45 ? "kling" : happywan ? "happywan" : wan22 || wan27 || wan3 ? "wan" : "happyhorse"}/`} target="_blank" rel="noreferrer">{t.providerDocs} ↗</a>
   </fieldset>;
 }

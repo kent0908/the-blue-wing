@@ -17,6 +17,35 @@ const base = model => ({ model, prompt: 'A blue paper crane takes flight.', seco
 let count = 0;
 function test(name, fn) { fn(); count++; console.log('PASS ' + name); }
 
+test('Kling 4.5 uses native sound and frame-derived ratio', () => {
+  const p = {...base('kling-4.5-preview'), resolution:'1080p', seconds:45};
+  const wire = build(p, []);
+  assert.equal(wire.generate_audio, true);
+  assert.equal(wire.aspect_ratio, '16:9');
+  assert.equal(wire.async, true);
+  assert.ok(!('watermark' in wire));
+  const frames = build({...p, mode:'first-last-frame'}, images(2));
+  assert.ok(!('aspect_ratio' in frames));
+  assert.deepEqual(frames.frame_images.map(f=>f.frame_type), ['first_frame','last_frame']);
+  for (const override of [{seconds:2},{seconds:46},{seconds:-1},{generate_audio:false},{resolution:'720p'},{seed:1},{watermark:true}])
+    assert.throws(()=>build({...p,...override},[]));
+  assert.throws(()=>build({...p,mode:'subject-reference'},[video]));
+  assert.throws(()=>build({...p,mode:'image-to-video'},[audio]));
+});
+test('MAGI-2 single clip mixed references, frame isolation and typed options', () => {
+  const p = {...base('magi-2'), resolution:'1080p', prompt:'Image 1 rises', seconds:-1, mode:'subject-reference', prompt_extend:true, seed:4294967295};
+  const refs = [...images(10), ...Array(5).fill(video), ...Array(5).fill(audio)];
+  const wire = build(p, refs);
+  assert.deepEqual(wire.input_references, refs);
+  assert.equal(wire.prompt,'@Image1 rises');
+  assert.equal(wire.prompt_extend,true);
+  assert.equal(wire.seed,4294967295);
+  assert.ok(!('reference_task_type' in wire));
+  for (const ref of [image(11), video, audio]) assert.throws(()=>build(p,[...refs,ref]));
+  for (const override of [{seconds:3},{seconds:31},{seed:4294967296},{resolution:'4k'},{mode:'video-extend'},{prompt_extend:1}])
+    assert.throws(()=>build({...p,...override},[video]));
+  assert.throws(()=>build({...p,mode:'first-last-frame'},[image(1),video]));
+});
 test('only exact reviewed model identifiers gain a dedicated BYOK contract', () => {
   const ids = ['wan2.2-i2v-spicy', 'wan2.7-i2v-spicy', 'wan2.7-t2v', 'wan2.7-i2v', 'wan2.7-r2v', 'wan2.7-videoedit', ...['1.0', '1.1'].flatMap(version => ['t2v', 'i2v', 'r2v'].map(mode => `happyhorse-${version}-${mode}`)), 'happyhorse-1.0-video-edit'];
   assert.equal(ids.length, 13);

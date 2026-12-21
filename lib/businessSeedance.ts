@@ -7,7 +7,7 @@ export type BusinessSeedanceMode = "freestyle" | "text-to-video" | "image-to-vid
 export type SeedanceReferenceType = "image" | "video" | "audio";
 export interface BusinessSeedanceCapability {
   id: string;
-  version: "2.0" | "2.5";
+  version: "2.0" | "2.5" | "2.6";
   resolutions: readonly string[];
   minSeconds: 4;
   maxSeconds: 15 | 30;
@@ -24,6 +24,14 @@ export const SEEDANCE_25_REFERENCE_LIMITS = { total: 50, image: 30, video: 10, a
 
 /** Exact recognized aliases only: a guessed model ID never inherits a paid capability. */
 export function getSeedanceCapability(modelId: string | null | undefined): BusinessSeedanceCapability | undefined {
+  // SIRAYA public catalogue, checked 2026-12-21. Restrict to the exact grant.
+  if (modelId === "SIRAYA-Seedance-2.6") return {
+    id: "seedance-2.6", version: "2.6", resolutions: ["4k", "1080p", "720p"],
+    minSeconds: 4, maxSeconds: 30, defaultSeconds: 5, autoDuration: true,
+    aspectRatios: ASPECT_RATIOS, modes: MODES, outputFormats: [],
+    // Conservative studio limits until the provider publishes per-type caps for 2.6.
+    references: { total: 15, image: 9, video: 3, audio: 3 },
+  };
   const id = (modelId ?? "").toLowerCase().replace(/^(?:(?:nsfw|siraya)-)+/, "").replace(/^seedance-(2)-(0|5)/, "seedance-$1.$2");
   if (!/^seedance-2\.(?:5(?:-flash)?|0(?:-fast|-mini)?)$/.test(id)) return undefined;
   const latest = id.startsWith("seedance-2.5");
@@ -114,6 +122,6 @@ export function buildBusinessSeedancePayload(parameters: Record<string, unknown>
   if (mode === "image-to-video") payload.frame_images = [{ frame_type: "first_frame", image_url: refs[0].url }];
   else if (mode === "first-last-frame") payload.frame_images = refs.map((reference, index) => ({ frame_type: index ? "last_frame" : "first_frame", image_url: reference.url }));
   else if (refs.length) payload.input_references = refs.map(reference => ({ type: reference.type, url: reference.url, role: `reference_${reference.type}` }));
-  if (caps.version === "2.5" && ["image-to-video", "first-last-frame", "video-edit", "video-extend"].includes(mode)) payload.aspect_ratio = "adaptive";
+  if (caps.version !== "2.0" && ["image-to-video", "first-last-frame", "video-edit", "video-extend"].includes(mode)) payload.aspect_ratio = "adaptive";
   return payload;
 }

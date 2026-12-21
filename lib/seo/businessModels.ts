@@ -1,6 +1,21 @@
 import type { ModelPage } from "./models";
 import { k } from "../i18n/k";
 export const BUSINESS_MODEL_PAGES: ModelPage[] = [
+  { slug: "seedance-2-6", id: "SIRAYA-Seedance-2.6", kind: "video", vendor: "ByteDance", workspace: "business", updatedAt: "2026-12-21",
+    tagline: k("用 4K 拍出單鏡頭的細節。"), blurb: k("選擇 720p、1080p 或 4K，指定 4–30 秒。先寫主體動作，再指定運鏡。可搭配首尾幀、混合參考、影片編輯或延伸。"),
+    bestFor: [k("高解析度品牌主視覺")], notFor: [k("480p 草稿")],
+    sourceUrl: "https://siraya.ai/models/",
+    faqs: [{ question: k("可以帶多少參考素材？"), answer: k("工作室暫設上限為 9 張圖片、3 段影片和 3 段音訊，合計 15 個。") }] },
+  { slug: "kling-4-5-preview", id: "kling-4.5-preview", kind: "video", vendor: "Kling", workspace: "business", updatedAt: "2026-12-21",
+    tagline: k("用首尾幀安排有聲長鏡頭。"), blurb: k("Kling 4.5 Preview 提供 3–45 秒、480p 或 1080p。輸入文字，或上傳首幀與可選的尾幀。使用圖片時由畫面決定比例。"),
+    bestFor: [k("動作與環境音同步")], notFor: [k("靜音輸出或影片參照")],
+    sourceUrl: "https://docs.siraya.ai/docs/api-reference/generative-model-api/text-to-video/kling/",
+    faqs: [{ question: k("可以關掉原生音訊嗎？"), answer: k("這個預覽版固定生成聲音。需要靜音時，可在剪輯時移除音軌。") }] },
+  { slug: "magi-2", id: "magi-2", kind: "video", vendor: "Sand AI", workspace: "business", updatedAt: "2026-12-21",
+    tagline: k("用圖片、影片與音訊編排一個鏡頭。"), blurb: k("透過 SIRAYA 單次生成 1080p 影片。指定 4–30 秒或自動時長。選擇首尾幀或混合參考，並用 @Image1 指向第一張參考圖。"),
+    bestFor: [k("多素材短片")], notFor: [k("4K 輸出")],
+    sourceUrl: "https://docs.siraya.ai/docs/api-reference/generative-model-api/text-to-video/magi-2/",
+    faqs: [{ question: k("和 Sand 批次有何差別？"), answer: k("這裡使用 SIRAYA 金鑰逐支生成。批次任務請到 Sand AI 入口。") }] },
   { slug: "seedream-5-5", id: "Dola-Seedream-5.5", kind: "image", vendor: "ByteDance", workspace: "business", updatedAt: "2026-11-21",
     tagline: k("從參考圖片製作 2K／4K 主視覺。"), blurb: k("Seedream 5.5 在商務工作室提供文字生圖與圖片參考，每次一張、最多 10 張參考圖，提示詞上限 4,000 字元。可選 2K／4K 尺寸，適合產品主視覺、封面與場景設計。"),
     bestFor: [k("產品主視覺與封面")], notFor: [k("透明背景與一次多張輸出")],

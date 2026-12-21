@@ -10,7 +10,7 @@ const scheduledWork=[];
 const models=[['Dola-Seedream-5.0-pro','image'],['NSFW-Dola-Seedream-5.0-pro','image'],['SIRAYA-Seedance-2.5','video'],['NSFW-SIRAYA-Seedance-2.5','video'],['deepseek-v4.1-flash','text'],['veo-3.1-generate-001','video'],['ByteDance-Seedance-1.5-pro','video'],['happyhorse-1.0-t2v','video'],['unreviewed-video','video'],['kling-avatar-v2','text'],['embedding-v1','text'],['retired-image','image']];
 models.push(...['SIRAYA-Seedance-2.0','SIRAYA-Seedance-2.0-fast','SIRAYA-Seedance-2.0-mini','NSFW-SIRAYA-Seedance-2.0'].map(id=>[id,'video']));
 models.push(...['kling-2.5-turbo','kling-2.6','kling-3.0','kling-3.0-turbo','kling-3.0-omni','kling-o1','kling-4.0','kling-4.0-flash'].map(id=>[id,'video']));
-models.push(['happywan','video'],['happywan-prime','video']);
+models.push(['SIRAYA-Seedance-2.6','video'],['kling-4.5-preview','video'],['magi-2','video'],['happywan','video'],['happywan-prime','video']);
 models.push(['minimax-h3','video'],['minimax-h3-max','video'],['minimax-m3','text']);
 models.push(...['gpt-image-2','gpt-image-2.5-flare','gpt-image-2.5-sunburst','gemini-3.1-flash-image','gemini-3.1-flash-lite-image','gemini-3-pro-image','ByteDance-Seedream-4.0','ByteDance-Seedream-4.5','Dola-Seedream-5.0-lite','NSFW-Seedream-4.0','NSFW-Seedream-4.5','NSFW-Seedream-5.0-lite'].map(id=>[id,'image']));
 models.push(...['claude-opus-5.5','gpt-6.1','uncensored-gpt-6','qwen3.8-max','kimi-k3','deepseek-v4-flash'].map(id=>[id,'text']));
@@ -399,7 +399,7 @@ let count=0;async function test(name,fn){reset();exactImageCalls=0;await fn();co
  await test('text creation supports bounded own-key prompt and no consumer credits',async()=>{const response=await send(body(1,'text',{max_tokens:500,temperature:0.5}));const json=await response.json();assert.equal(json.generation.text,'A paper city unfolds.');assert.equal(lastPayload.messages[0].role,'user');assert.equal(lastPayload.prompt,undefined);assert.equal(lastPayload.max_tokens,500);assert.equal(uploads,0)});
  await test('text token cap/temperature and image count are strict',async()=>{for(const payload of [body(1,'text',{max_tokens:4097}),body(1,'text',{temperature:Infinity}),body(1,'image',{n:5}),body(1,'image',{n:1.2})])assert.equal((await send(payload)).status,400);assert.equal(providerCalls,0)});
  await test('video controls use declared duration/aspect/audio capability',async()=>{assert.equal((await send(body(1,'video',{model:'veo-3.1-generate-001',seconds:5}))).status,400);assert.equal((await send(body(1,'video',{model:'veo-3.1-generate-001',aspect_ratio:'1:1'}))).status,400);assert.equal(providerCalls,0)});
- await test('Kling business metadata and creation share strict official capabilities',async()=>{const response=await catalog.GET(new NextRequest('https://fixture.invalid/api/business/models'));const models=(await response.json()).models;assert.equal(models.filter(model=>model.id.startsWith('kling-')).length,8);assert.equal(models.find(model=>model.id==='kling-2.6').nativeAudioResolutions[0],'1080p');assert.equal(models.find(model=>model.id==='kling-3.0-turbo').nativeAudioOnly,true);for(const extra of [{model:'kling-2.6',resolution:'720p',generate_audio:true},{model:'kling-3.0-turbo',generate_audio:false},{model:'kling-o1',generate_audio:true},{model:'kling-3.0',seconds:6}])assert.equal((await send(body(1,'video',extra))).status,400);assert.equal(providerCalls,0);assert.equal((await send(body(2,'video',{model:'kling-3.0',seconds:10,resolution:'4k',generate_audio:true}))).status,201);assert.equal(lastPayload.model,'kling-3.0');assert.equal(seenKeys.at(-1),'sk-fixture-key-original')});
+ await test('Kling business metadata and creation share strict official capabilities',async()=>{const response=await catalog.GET(new NextRequest('https://fixture.invalid/api/business/models'));const models=(await response.json()).models;assert.equal(models.filter(model=>model.id.startsWith('kling-')).length,9);assert.equal(models.find(model=>model.id==='kling-4.5-preview').nativeAudioOnly,true);assert.equal(models.find(model=>model.id==='kling-2.6').nativeAudioResolutions[0],'1080p');assert.equal(models.find(model=>model.id==='kling-3.0-turbo').nativeAudioOnly,true);for(const extra of [{model:'kling-2.6',resolution:'720p',generate_audio:true},{model:'kling-3.0-turbo',generate_audio:false},{model:'kling-o1',generate_audio:true},{model:'kling-3.0',seconds:6}])assert.equal((await send(body(1,'video',extra))).status,400);assert.equal(providerCalls,0);assert.equal((await send(body(2,'video',{model:'kling-3.0',seconds:10,resolution:'4k',generate_audio:true}))).status,201);assert.equal(lastPayload.model,'kling-3.0');assert.equal(seenKeys.at(-1),'sk-fixture-key-original')});
  await test('Kling 4 routes preserve exact variants and reject unsupported settings before provider calls',async()=>{
    for(const extra of [
      {model:'kling-4.0-flash',seconds:21,resolution:'720p'},
@@ -827,6 +827,27 @@ let count=0;async function test(name,fn){reset();exactImageCalls=0;await fn();co
    jobs[0].user_id=7; jobs[0].account_id=uuid(99); assert.equal((await getReuse(id)).status,404);
    jobs[0].account_id=account.id; jobs[0].output=null; assert.deepEqual(await(await getReuse(id)).json(),{reuse:null});
    approval=false; assert.equal((await getReuse(id)).status,403); assert.equal(providerCalls,1);
+ });
+ for(const [model,resolution] of [['SIRAYA-Seedance-2.6','4k'],['kling-4.5-preview','1080p'],['magi-2','1080p']]){
+  await test(model+' reaches the async video adapter without fallback', async()=>{
+   const response=await send(body(1,'video',{model,prompt:'A paper boat.',mode:'text-to-video',seconds:5,resolution,aspect_ratio:'16:9',generate_audio:true}));
+   assert.equal(response.status,201);
+   assert.equal(lastPayload.model,model);
+   assert.equal(lastPayload.resolution,resolution);
+   assert.equal(lastPayload.async,true);
+  });
+ }
+ await test('MAGI-2 accepts mixed owned sources and preserves their order', async () => {
+   businessUploads=[uuid(451),uuid(902),uuid(452)];
+   const [clip,image,sound]=businessUploads;
+   const referenceOrder=[image,sound,clip].map(id=>'business:'+id);
+   const parameters={model:'magi-2',mode:'subject-reference',businessAssetIds:[image],businessVideoIds:[clip],businessAudioIds:[sound],referenceOrder,seconds:12,prompt:'Image 1 floats by.',seed:4294967295};
+   const response=await send(body(1,'video',parameters));
+   assert.equal(response.status,201);
+   assert.deepEqual(lastPayload.input_references.map(ref=>ref.type),['image','audio','video']);
+   assert.equal(lastPayload.prompt,'@Image1 floats by.');
+   const {reuse}=await(await getReuse(jobs[0].id)).json();
+   assert.deepEqual(reuse.references.map(ref=>ref.key),referenceOrder);
  });
  await test('HappyWan Prime submits mixed owned sources in order and retains reuse settings', async () => {
    businessUploads=[uuid(451),uuid(902),uuid(452)];

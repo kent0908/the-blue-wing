@@ -7,6 +7,14 @@ const base = { model: 'SIRAYA-Seedance-2.5', prompt: 'A blue feather crosses a p
 const refs = (type, n) => Array.from({ length: n }, (_, i) => ({ type, url: `asset://owned-${type}-${i}` }));
 let count = 0;
 function test(name, fn) { fn(); count++; console.log('PASS ' + name); }
+test('Seedance 2.6 exact grant and launch resolutions', () => {
+  const p={...base,model:'SIRAYA-Seedance-2.6',resolution:'4k',seconds:30};
+  assert.deepEqual(caps(p.model).resolutions,['4k','1080p','720p']);
+  assert.equal(build(p,[]).resolution,'4k');
+  assert.equal(build({...p, mode:'first-last-frame'},refs('image',2)).aspect_ratio,'adaptive');
+  for(const override of [{seconds:31},{seconds:3},{resolution:'480p'},{model:'seedance-2.6-fake'}])
+    assert.throws(()=>build({...p,...override},[]));
+});
 test('all reviewed standard and NSFW aliases share exact version capabilities', () => {
   for (const prefix of ['', 'SIRAYA-', 'NSFW-SIRAYA-']) for (const suffix of ['2.0', '2.0-fast', '2.0-mini', '2.5']) {
     const c = caps(prefix + 'Seedance-' + suffix); assert.ok(c); assert.equal(c.version, suffix === '2.5' ? '2.5' : '2.0');

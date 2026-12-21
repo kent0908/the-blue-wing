@@ -140,7 +140,7 @@ export default function BusinessWorkspace() {
   const selectionContext = useRef<string | null>(null);
   const selectedModels = models.filter(model => model.modality === kind);
   const selected = selectBusinessModel(models, kind, modelId);
-  const showWanVideos = tab === "create" && (selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan");
+  const showWanVideos = tab === "create" && (selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan" || selected?.dedicatedVideo?.family === "magi2");
   const promptLimit = selected?.dedicatedVideo?.cjkPromptMaxChars && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(prompt) ? selected.dedicatedVideo.cjkPromptMaxChars : selected?.promptMaxChars ?? 12000;
   const approved = access?.account?.status === "approved";
   const receiptStorageKey = approved && access?.account ? `bw:business-receipt:${access.account.id}` : "";
@@ -381,7 +381,7 @@ export default function BusinessWorkspace() {
       } else {
         setImageBusinessAssets([]);
       }
-      if ((selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan")) setAspect("");
+      if ((selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan" || selected?.dedicatedVideo?.family === "magi2")) setAspect("");
     }
     setDedicatedOptions(value); setConfirmation(null); setError("");
   };
@@ -485,8 +485,9 @@ export default function BusinessWorkspace() {
     } else if ((kind === "image" || kind === "video" && selected.supportsReferences) && asset.uploadId && asset.storageReady) {
       if (asset.type !== "image" && !(selected.dedicatedVideo?.maxReferenceVideos && selected.dedicatedVideo.supportsPersonalReferences)) return;
       const next = imageBusinessAssets.some(value => value.uploadId === asset.uploadId) ? imageBusinessAssets.filter(value => value.uploadId !== asset.uploadId) : [...imageBusinessAssets, asset];
-      const useMulti = (selected.dedicatedVideo?.family === "wan3.0" || selected.dedicatedVideo?.family === "happywan") && (dedicatedOptions.mode === "freestyle" || dedicatedOptions.mode === "text-to-video");
-      const mode = useMulti ? "subject-reference" : dedicatedOptions.mode === "freestyle" ? selected.dedicatedVideo?.capability : dedicatedOptions.mode;
+      const useMulti = (selected.dedicatedVideo?.family === "wan3.0" || selected.dedicatedVideo?.family === "happywan" || selected.dedicatedVideo?.family === "magi2") && (dedicatedOptions.mode === "freestyle" || dedicatedOptions.mode === "text-to-video");
+      const frameMode = selected.dedicatedVideo?.family === "kling4.5" && next.length > imageBusinessAssets.length ? (next.length === 1 ? "image-to-video" : "first-last-frame") : undefined;
+      const mode = frameMode ?? (useMulti ? "subject-reference" : dedicatedOptions.mode === "freestyle" ? selected.dedicatedVideo?.capability : dedicatedOptions.mode);
       const limit = selected.dedicatedVideo ? dedicatedImageLimit(mode, selected.dedicatedVideo.maxReferenceImages) : selected.maxReferenceImages ?? 4;
       const videoCount = next.filter(item => item.type === "video").length;
       const audioCount = next.filter(item => item.type === "audio").length;
@@ -495,6 +496,7 @@ export default function BusinessWorkspace() {
           videoCount + personalVideoIds.length > (["subject-reference", "video-edit", "video-extend"].includes(mode ?? "") ? selected.dedicatedVideo?.maxReferenceVideos ?? 0 : 0)) {
         setError(d.referenceLimitError); return;
       }
+      if (frameMode) setDedicatedOptions(current => ({ ...current, mode: frameMode }));
       if (useMulti && next.length > imageBusinessAssets.length) setDedicatedOptions(current => ({ ...current, mode: "subject-reference" }));
       if (selected.dedicatedVideo?.supportsPersonalReferences) {
         const key = `business:${asset.uploadId}`;
@@ -521,7 +523,7 @@ export default function BusinessWorkspace() {
     const replaced = candidate.asset && candidate.key.startsWith("provider:") && replaceLinkedSeedanceOriginal(candidate.asset);
     const existing = replaced || selectedReferenceKeys.has(candidate.key);
     if (!existing) {
-      const useMulti = selected.seedance && (videoMode === "freestyle" || videoMode === "text-to-video") || (selected.dedicatedVideo?.family === "wan3.0" || selected.dedicatedVideo?.family === "happywan") && (dedicatedOptions.mode === "freestyle" || dedicatedOptions.mode === "text-to-video");
+      const useMulti = selected.seedance && (videoMode === "freestyle" || videoMode === "text-to-video") || (selected.dedicatedVideo?.family === "wan3.0" || selected.dedicatedVideo?.family === "happywan" || selected.dedicatedVideo?.family === "magi2") && (dedicatedOptions.mode === "freestyle" || dedicatedOptions.mode === "text-to-video");
       if (selected.seedance) {
         const mode = useMulti ? "subject-reference" : videoMode;
         const images = Array.from({ length: assetIds.length + imageBusinessAssets.length }, () => ({ type: "image" as const }));
@@ -563,7 +565,7 @@ export default function BusinessWorkspace() {
   }
   const requestConfirmation = (event: React.FormEvent) => {
     event.preventDefault(); if (submitLock.current || unresolvedRequest.current || navigationPending || uncertain || !selected || !prompt.trim()) return;
-    const wan3 = (selected.dedicatedVideo?.family === "wan3.0" || selected.dedicatedVideo?.family === "happywan");
+    const wan3 = (selected.dedicatedVideo?.family === "wan3.0" || selected.dedicatedVideo?.family === "happywan" || selected.dedicatedVideo?.family === "magi2");
     const wanPersonal = selected.dedicatedVideo?.supportsPersonalReferences === true;
     if (prompt.length > (selected.promptMaxChars ?? 12000)) { setError(selected.dedicatedVideo?.family === "happywan" ? t.invalidRequest : wan3 ? dedicatedCopy.wan3PromptLimit : klingText.promptLimit); return; }
     if (!selected.seedance && assetIds.length + imageBusinessAssets.filter(asset => asset.type === "image").length > (selected.maxReferenceImages ?? 4)) { setError(d.referenceLimitError); return; }
@@ -620,7 +622,7 @@ export default function BusinessWorkspace() {
     if (kind === "video") {
       parameters.seconds = wan3 ? selectedSeconds : selected.secondsOptions?.length && !selected.secondsOptions.includes(seconds) ? selected.defaultSeconds ?? selected.secondsOptions[0] : Math.max(selected.minSeconds ?? 2, Math.min(seconds, selected.maxSeconds ?? 30));
       parameters.resolution = wan3 ? selectedResolution : resolution || selected.dedicatedVideo?.defaultResolution || selected.resolutions?.[0];
-      const outputAspect = wan3 ? selectedAspect : selected.aspectRatios?.includes(aspect) ? aspect : selected.aspectRatios?.[0];
+      const outputAspect = wan3 || selected.dedicatedVideo?.family === "kling4.5" ? selectedAspect : selected.aspectRatios?.includes(aspect) ? aspect : selected.aspectRatios?.[0];
       if (outputAspect) parameters.aspect_ratio = outputAspect;
       if (selected.supportsAudio) parameters.generate_audio = selected.nativeAudioOnly || (!selected.nativeAudioResolutions || selected.nativeAudioResolutions.includes(parameters.resolution ?? "")) && audio;
     }
@@ -631,7 +633,7 @@ export default function BusinessWorkspace() {
     if (kind === "video" && selected.seedance) {
       parameters.mode = videoMode;
       parameters.seconds = seconds === -1 || providerAssets.some(asset => asset.type === "video") || videoMode === "video-edit" || videoMode === "video-extend" ? -1 : parameters.seconds;
-      if (selected.seedance.version === "2.5" && ["image-to-video", "first-last-frame", "video-edit", "video-extend"].includes(videoMode)) parameters.aspect_ratio = "adaptive";
+      if (selected.seedance.version !== "2.0" && ["image-to-video", "first-last-frame", "video-edit", "video-extend"].includes(videoMode)) parameters.aspect_ratio = "adaptive";
       if (providerAssets.length) parameters.providerAssets = providerAssets.map(({ id, type }) => ({ id, type }));
       if (imageBusinessAssets.length) parameters.businessAssetIds = imageBusinessAssets.map(asset => asset.uploadId!);
       if (references.length) parameters.referenceOrder = references.map(reference => reference.key);
@@ -652,7 +654,7 @@ export default function BusinessWorkspace() {
         imageBusinessAssets.some(asset => (asset.type !== "image" && !wan3) || !asset.uploadId || (wanPersonal && !asset.storageReady))) { setError(t.invalidRequest); return; }
       parameters.mode = dedicatedOptions.mode === "freestyle" ? selected.dedicatedVideo.capability : dedicatedOptions.mode;
       const wan22 = selected.dedicatedVideo.family === "wan2.2";
-      if (selected.dedicatedVideo.family === "happywan" || (!wan3 && !wan22)) parameters.watermark = dedicatedOptions.watermark;
+      if (selected.dedicatedVideo.family === "happywan" || (!wan3 && !wan22 && selected.dedicatedVideo.family !== "kling4.5")) parameters.watermark = dedicatedOptions.watermark;
       const uploads = imageBusinessAssets.filter(asset => asset.type === "image");
       const clips = imageBusinessAssets.filter(asset => asset.type === "video");
       if (uploads.length) parameters.businessAssetIds = uploads.map(asset => asset.uploadId!);
@@ -661,8 +663,8 @@ export default function BusinessWorkspace() {
       if (audioIds.length) parameters.businessAudioIds = audioIds;
       if (wan3 && personalVideoIds.length) parameters.personalVideoIds = [...personalVideoIds];
       if (wanPersonal && references.length) parameters.referenceOrder = references.map(reference => reference.key);
-      if (selected.dedicatedVideo.family !== "happywan" && dedicatedOptions.seed.trim()) { const value = Number(dedicatedOptions.seed); if (!Number.isSafeInteger(value)) { setError(t.invalidRequest); return; } parameters.seed = value; }
-      if (selected.dedicatedVideo.family === "wan3.0" || wan22 || selected.dedicatedVideo.family === "wan2.7") parameters.prompt_extend = dedicatedOptions.promptExtend;
+      if (selected.dedicatedVideo.family !== "happywan" && selected.dedicatedVideo.family !== "kling4.5" && dedicatedOptions.seed.trim()) { const value = Number(dedicatedOptions.seed); if (!Number.isSafeInteger(value)) { setError(t.invalidRequest); return; } parameters.seed = value; }
+      if (selected.dedicatedVideo.family === "wan3.0" || selected.dedicatedVideo.family === "magi2" || wan22 || selected.dedicatedVideo.family === "wan2.7") parameters.prompt_extend = dedicatedOptions.promptExtend;
       if (selected.dedicatedVideo.family === "wan2.7" && dedicatedOptions.negativePrompt.trim()) parameters.negative_prompt = dedicatedOptions.negativePrompt.trim();
       if (selected.dedicatedVideo.aspectRatioFromSource) delete parameters.aspect_ratio;
       try {
@@ -674,7 +676,7 @@ export default function BusinessWorkspace() {
         delete adapterParameters.businessAudioIds;
         delete adapterParameters.personalVideoIds;
         delete adapterParameters.businessAssetIds;
-        if (selected.dedicatedVideo.family === "happywan") buildBusinessDedicatedVideoPayload(adapterParameters, placeholders);
+        if (selected.dedicatedVideo.family === "happywan" || selected.dedicatedVideo.family === "magi2") buildBusinessDedicatedVideoPayload(adapterParameters, placeholders);
         else if (wan3) buildBusinessWan3Payload(adapterParameters, placeholders);
         else buildBusinessDedicatedVideoPayload(adapterParameters, placeholders.map(item => ({ ...item, type: "image" as const })));
       }
@@ -721,7 +723,7 @@ export default function BusinessWorkspace() {
   };
   const selectedSize = selected?.sizes?.includes(size) ? size : selected?.sizes?.[0] ?? "";
   const [zWidth = "", zHeight = ""] = (size || selected?.zImage?.defaultSize || "").split("x");
-  const wan3Capability = (selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan") ? selected.dedicatedVideo : undefined;
+  const wan3Capability = (selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan" || selected?.dedicatedVideo?.family === "magi2") ? selected.dedicatedVideo : undefined;
   const dedicatedMode = dedicatedOptions.mode === "freestyle" ? selected?.dedicatedVideo?.capability : dedicatedOptions.mode;
   const wan3Text = wan3Capability?.family === "wan3.0" && dedicatedMode === "text-to-video";
   const aspectOptions = wan3Text ? selected?.aspectRatios?.filter(value => value !== "adaptive") : selected?.aspectRatios;
@@ -729,7 +731,7 @@ export default function BusinessWorkspace() {
   const selectedResolution = selected?.resolutions?.includes(resolution) ? resolution : selected?.dedicatedVideo?.defaultResolution ?? selected?.resolutions?.[0] ?? "";
   const happyEdit = selected?.dedicatedVideo?.family === "happywan" && dedicatedMode === "video-edit";
   const happyAdaptive = happyEdit || (selected?.dedicatedVideo?.family === "happywan" && dedicatedMode === "video-extend");
-  const seedanceAdaptive = happyAdaptive || selected?.seedance?.version === "2.5" && ["image-to-video", "first-last-frame", "video-edit", "video-extend"].includes(videoMode);
+  const seedanceAdaptive = happyAdaptive || (selected?.dedicatedVideo?.family === "kling4.5" && (dedicatedMode === "image-to-video" || dedicatedMode === "first-last-frame")) || !!selected?.seedance && selected.seedance.version !== "2.0" && ["image-to-video", "first-last-frame", "video-edit", "video-extend"].includes(videoMode);
   const seedanceVideoDuration = !!selected?.seedance && (providerAssets.some(asset => asset.type === "video") || videoMode === "video-edit" || videoMode === "video-extend");
   const seedanceAutoDuration = !!selected?.seedance && (seconds === -1 || seedanceVideoDuration);
   const selectedAspect = seedanceAdaptive ? "adaptive" : aspectOptions?.includes(aspect) ? aspect : defaultAspect;
@@ -869,7 +871,7 @@ export default function BusinessWorkspace() {
       {access.account?.status !== "suspended" ? <form className={styles.form} onSubmit={apply}><label className={styles.field}>{t.company}<input required minLength={1} maxLength={120} value={company} onChange={e => setCompany(e.target.value)} placeholder={t.companyPlaceholder} autoComplete="organization" /></label><label className={styles.field}>{t.useCase}<textarea required minLength={10} maxLength={2000} value={useCase} onChange={e => setUseCase(e.target.value)} placeholder={t.useCasePlaceholder} /></label><div><button type="submit" className={styles.button} disabled={applying}>{applying ? t.applying : access.account ? t.reapply : t.apply}</button></div></form> : null}
     </section> : <>
       <section id={`business-panel-${tab}`} aria-label={tab === "sand" ? sandBatchCopy(locale).nav : tab === "create" ? t.createTab : tab === "key" ? t.keyTab : tab === "workflows" ? workflowsCopy.nav : tab === "assets" ? operations.assets : tab === "usage" ? operations.usage : tab === "models" ? operations.models : t.historyTab} className={tab === "create" ? studio.createLayout : tab === "workflows" ? workflowStyles.workspacePanel : tab === "key" ? `${studio.section} ${studio.keyPanel}` : studio.section}>
-        {tab === "sand" && access.account ? <BusinessSandBatch key={access.account.id} accountId={access.account.id} /> : tab === "workflows" ? <BusinessWorkflows models={models} /> : tab === "assets" ? <BusinessAssets onDeleted={removeDeletedAsset} wanReferences={(selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan")} seedanceReferences={!!selected?.seedance} imageOnly={!selected?.seedance && !(selected?.dedicatedVideo?.maxReferenceVideos && selected.dedicatedVideo.supportsPersonalReferences) && !!selected?.supportsReferences} onSelect={selected?.supportsReferences ? selectManagedAsset : undefined} selectedIds={!selected?.seedance ? imageBusinessAssets.map(asset => asset.uploadId ?? asset.id) : [...providerAssets.map(asset => asset.id), ...imageBusinessAssets.map(asset => asset.uploadId ?? asset.id)]} /> : tab === "usage" ? <BusinessUsage /> : tab === "models" ? <BusinessModelCatalog models={models} unavailableModels={unavailableModels} upstreamTotal={upstreamTotal} loading={modelsLoading} onRefresh={() => void loadModels()} onChoose={chooseModel} /> : tab === "key" ? <><p className={styles.description}>{t.keyText}</p>{credential ? <div className={styles.keyCard}><div><strong>{credential.label}</strong><p>{t.configured} · {t.last4} •••• {credential.last4}</p><p>{dateLabel(credential.updatedAt)}</p></div><button className={styles.small} type="button" onClick={() => setDeleteOpen(true)} disabled={keySaving}>{t.deleteKey}</button></div> : <p className={styles.note}>{t.notConfigured}</p>}
+        {tab === "sand" && access.account ? <BusinessSandBatch key={access.account.id} accountId={access.account.id} /> : tab === "workflows" ? <BusinessWorkflows models={models} /> : tab === "assets" ? <BusinessAssets onDeleted={removeDeletedAsset} wanReferences={(selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan" || selected?.dedicatedVideo?.family === "magi2")} seedanceReferences={!!selected?.seedance} imageOnly={!selected?.seedance && !(selected?.dedicatedVideo?.maxReferenceVideos && selected.dedicatedVideo.supportsPersonalReferences) && !!selected?.supportsReferences} onSelect={selected?.supportsReferences ? selectManagedAsset : undefined} selectedIds={!selected?.seedance ? imageBusinessAssets.map(asset => asset.uploadId ?? asset.id) : [...providerAssets.map(asset => asset.id), ...imageBusinessAssets.map(asset => asset.uploadId ?? asset.id)]} /> : tab === "usage" ? <BusinessUsage /> : tab === "models" ? <BusinessModelCatalog models={models} unavailableModels={unavailableModels} upstreamTotal={upstreamTotal} loading={modelsLoading} onRefresh={() => void loadModels()} onChoose={chooseModel} /> : tab === "key" ? <><p className={styles.description}>{t.keyText}</p>{credential ? <div className={styles.keyCard}><div><strong>{credential.label}</strong><p>{t.configured} · {t.last4} •••• {credential.last4}</p><p>{dateLabel(credential.updatedAt)}</p></div><button className={styles.small} type="button" onClick={() => setDeleteOpen(true)} disabled={keySaving}>{t.deleteKey}</button></div> : <p className={styles.note}>{t.notConfigured}</p>}
           {!access.encryptionReady ? <p className={styles.warning}>{t.encryptionUnavailable}</p> : null}<form className={styles.form} onSubmit={saveKey} autoComplete="off"><label className={styles.field}>{t.keyLabel}<input value={keyLabel} onChange={e => setKeyLabel(e.target.value)} maxLength={64} required autoComplete="off" /></label><label className={styles.field}>{t.apiKey}<input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} required placeholder={t.keyPlaceholder} maxLength={203} autoComplete="new-password" spellCheck={false} autoCapitalize="none" aria-describedby="business-key-privacy" /></label><p id="business-key-privacy" className={styles.note}>{t.writeOnly}</p><div><button type="submit" className={styles.button} disabled={keySaving || !access.encryptionReady || !apiKey.trim()}>{keySaving ? t.saving : credential ? t.replaceKey : t.saveKey}</button></div></form></> : tab === "create" ? <><div className={studio.preview} id="business-preview" tabIndex={-1} ref={workspacePreview}><BusinessStage composer movNotice={d.movNotice} copy={s} business={t} kind={kind} model={selected} key={previewJob?.id ?? kind} job={previewJob} recentJobs={visibleJobs} onSelect={job => setSelectedJobId(job.id)} onReuse={reusePrompt} onHistory={() => chooseTab("history")} onRefresh={() => void loadHistory(true)} refreshing={historyLoading} onJobUpdated={syncUpdatedJob} /></div>
         <div className={studio.editor}>
           {!access.keyConfigured ? <div className={styles.empty}><h2>{t.keyTab}</h2><p>{t.keyNeeded}</p><button className={styles.button} type="button" onClick={() => chooseTab("key")}>{t.keyTab}</button></div> : <form className={studio.editorForm} onSubmit={requestConfirmation}>

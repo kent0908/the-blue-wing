@@ -12,6 +12,29 @@
   gap: 8px;
   white-space: nowrap;
 }
+.page{background:#090b0e;color:#faf9f6}
+.header{height:72px;padding-inline:4vw}
+.features{padding-inline:4vw;max-width:1850px}
+.features .feature{gap:clamp(24px,4vw,72px);border:0;padding:clamp(42px,6vw,105px) 0}
+.gallery{gap:8px}
+.gallery .galleryCard{border:0;border-radius:0;background:#121419}
+.feature .copy h2{font-weight:800;letter-spacing:-.045em;text-wrap:balance}
+.feature .eyebrow{color:#a6bfe2}
+.feature .copy p:not(.eyebrow){color:#bdc3cc}
+.reels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}
+.reel{position:relative;aspect-ratio:16/9;overflow:hidden}
+@media(min-width:1040px){
+  .features .feature:nth-child(even){grid-template-columns:minmax(0,2fr) minmax(230px,.78fr)}
+  .features .feature:nth-child(even) .gallery{order:-1}
+}
+@media(max-width:760px){
+  .features .feature{grid-template-columns:minmax(0,1fr)}
+  .features .gallery{height:auto;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto}
+  .gallery .featuredCard{grid-column:1/-1;grid-row:auto;aspect-ratio:16/9}
+  .gallery .sideCard{aspect-ratio:1.12}
+  .header .brand{font-size:15px;gap:4px}
+  .header .smallCta{padding-inline:9px;gap:5px}
+}
 
 @media (min-width: 761px) and (max-width: 1050px) {
   .nav {

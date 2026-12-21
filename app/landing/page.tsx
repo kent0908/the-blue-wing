@@ -10,6 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
     alternates: { canonical: "/landing" },
   };
 }
+import { Cover, FilmTile, ScreeningRoom, Archive } from "@/components/FilmSeason";
 import WingExperience from "@/components/WingExperience";
 import LandingMedia from "@/components/LandingMedia";
 import LanguageMenu from "@/components/LanguageMenu";
@@ -53,7 +54,8 @@ export default async function LandingPage(){
       <Link href="/studio?mode=video" className={styles.smallCta}>{L.start} <IconArrowRight className="h-4 w-4 shrink-0"/></Link>
     </div>
   </header>
-  <WingExperience/>
+  <ScreeningRoom>
+  {!media.hero && <Cover/>}
   {media.hero && <section className={styles.hero}>
     {media.hero ? (
       media.hero.kind === "video"
@@ -76,16 +78,22 @@ export default async function LandingPage(){
     <div className={styles.copy}><p className={styles.eyebrow}>{f.label}</p><h2>{f.title}</h2><p>{f.text}</p><Link href={f.href} className={styles.secondary}>{f.action}<IconArrowRight className="h-4 w-4"/></Link></div>
     <div className={styles.gallery} aria-label={`${f.title} ${L.gallery}`}>
       {landingGallerySlots(f.id).map((slot,index)=>{
-       const m=media[slot];
+       // Retain earlier reels in the archive. A new admin upload takes priority.
+       const item=media[slot];
+       const m=item && Date.parse(item.updatedAt) >= Date.UTC(2026,11,21) ? item : undefined;
        return <div key={slot} data-media-slot={slot} className={`${styles.galleryCard} ${index===0?styles.featuredCard:styles.sideCard} ${styles['art'+i]}`}>
-        {m?<LandingMedia media={m} label={`${f.title} ${index===0?L.mainShow:`${L.work} ${index+1}`}`}/>:<div className={styles.placeholder}>
-         <f.icon className={styles.placeholderIcon}/><span>{index===0?L.placeholderMain:L.placeholderMore}</span><small>{index===0?'CREATE YOUR NEXT STORY':'TO BE CONTINUED'}</small>
-        </div>}
-        <div className={styles.cardCaption}><span>{String(index+1).padStart(2,'0')}</span><span>{index===0?L.featured:m?L.extended:L.soon}</span></div>
+        {m?<LandingMedia media={m} label={`${f.title} ${index===0?L.mainShow:`${L.work} ${index+1}`}`}/>:<FilmTile slot={slot}/>}
+        {m && <div className={styles.cardCaption}><span>{String(index+1).padStart(2,'0')}</span><span>{index===0?L.featured:L.extended}</span></div>}
 </div>;
       })}
     </div>
   </section>)}</div>
+  </ScreeningRoom>
+  <Archive>
+    <div className={styles.reels}>{Object.entries(media).filter(([,m])=>Date.parse(m.updatedAt)<Date.UTC(2026,11,21)).map(([slot,m])=>
+      <div className={styles.reel} key={slot}><LandingMedia media={m} label={slot}/></div>)}</div>
+    <WingExperience/>
+  </Archive>
   <section className={styles.closing}><ClosingGlow/><p className={styles.eyebrow}>PEOPLE + AI, TOGETHER</p><h2>{L.closingA}<br/>{L.closingB}</h2><Link href="/studio?mode=image" className={styles.primary}>{L.closingCta} <IconArrowRight className="h-5 w-5"/></Link></section>
   <footer className={styles.footer}><span>The Blue Wing</span><div><Link href="/">{L.footHome}</Link><Link href="/help">{L.footHelp}</Link><Link href="/login">{L.footLogin}</Link></div></footer>
   {/* One fixed bottom-left shortcut into the app. Page-level on purpose — a
