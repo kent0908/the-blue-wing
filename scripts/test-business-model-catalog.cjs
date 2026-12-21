@@ -7,6 +7,13 @@ const {isGenerationPickerModel}=load('lib/generationPickerModels.ts');
 const fixture=JSON.parse(fs.readFileSync('scripts/fixtures/business-model-catalog-20261020.json','utf8'));
 let count=0;function test(name,fn){fn();count++;console.log('PASS '+name);}
 const result=buildBusinessModelCatalog({data:fixture.ids.map(id=>({id,object:'model',owned_by:'openai'}))});
+test('HappyWan adult tiers require separate exact grants and stay out of retail',()=>{
+  for(const [id,label] of [['happywan-spicy','HappyWan Spicy'],['happywan-prime-spicy','HappyWan Prime Spicy']]){
+    const {models}=buildBusinessModelCatalog({data:[{id},{id:'happywan-spicy-preview'}]});
+    assert.deepEqual(models.map(m=>[m.id,m.displayName,m.nsfw,m.dedicatedVideo.family]),[[id,label,true,'happywan']]);
+    assert.equal(isGenerationPickerModel(id),false);
+  }
+});
 test('new Seedream and Flash adapters only expose exact upstream grants',()=>{
   const ids=['Dola-Seedream-5.5','NSFW-Dola-Seedream-5.5','SIRAYA-Seedance-2.5-flash','NSFW-Seedance-2.5-flash'];
   const models=buildBusinessModelCatalog({data:ids.map(id=>({id}))}).models;

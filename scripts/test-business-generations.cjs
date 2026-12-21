@@ -11,6 +11,7 @@ const models=[['Dola-Seedream-5.0-pro','image'],['NSFW-Dola-Seedream-5.0-pro','i
 models.push(...['SIRAYA-Seedance-2.0','SIRAYA-Seedance-2.0-fast','SIRAYA-Seedance-2.0-mini','NSFW-SIRAYA-Seedance-2.0'].map(id=>[id,'video']));
 models.push(...['kling-2.5-turbo','kling-2.6','kling-3.0','kling-3.0-turbo','kling-3.0-omni','kling-o1','kling-4.0','kling-4.0-flash'].map(id=>[id,'video']));
 models.push(['SIRAYA-Seedance-2.6','video'],['kling-4.5-preview','video'],['magi-2','video'],['happywan','video'],['happywan-prime','video']);
+models.push(['happywan-spicy','video'],['happywan-prime-spicy','video']);
 models.push(['minimax-h3','video'],['minimax-h3-max','video'],['minimax-m3','text']);
 models.push(...['gpt-image-2','gpt-image-2.5-flare','gpt-image-2.5-sunburst','gemini-3.1-flash-image','gemini-3.1-flash-lite-image','gemini-3-pro-image','ByteDance-Seedream-4.0','ByteDance-Seedream-4.5','Dola-Seedream-5.0-lite','NSFW-Seedream-4.0','NSFW-Seedream-4.5','NSFW-Seedream-5.0-lite'].map(id=>[id,'image']));
 models.push(...['claude-opus-5.5','gpt-6.1','uncensored-gpt-6','qwen3.8-max','kimi-k3','deepseek-v4-flash'].map(id=>[id,'text']));
@@ -462,6 +463,22 @@ let count=0;async function test(name,fn){reset();exactImageCalls=0;await fn();co
  await test('revoked pinned key blocks lookup and does not fall back',async()=>{await send();revoked=true;const response=await get(jobs[0].id);assert.equal((await response.json()).generation.errorCode,'credential_missing');assert.equal(lookupCalls,1)});
  await test('completed video is persisted privately and repeated reads do not call vendor',async()=>{await send();pollVideo={status:'succeeded',output_url:'https://example.volces.com/own.mp4'};let json=await (await get(jobs[0].id)).json();assert.equal(json.generation.status,'completed');assert.match(json.generation.videoUrl,/^\/api\/business\/media\//);await get(jobs[0].id);assert.equal(lookupCalls,2);assert.equal(uploads,1);assert.equal(providerCalls,1)});
  await test('completed-without-video is failure, no endless polling or extra paid call',async()=>{await send();pollVideo={status:'completed'};const response=await get(jobs[0].id);assert.equal((await response.json()).generation.errorCode,'result_missing');await get(jobs[0].id);assert.equal(lookupCalls,2);assert.equal(providerCalls,1)});
+ for (const model of ['happywan-spicy','happywan-prime-spicy']) await test(model+' enforces age, preserves the exact grant and saves authenticated content privately',async()=>{
+   adult=false;
+   assert.equal((await send(body(1,'video',{model}))).status,403);
+   assert.equal(providerCalls,0);
+   adult=true;
+   assert.equal((await send(body(2,'video',{model}))).status,201);
+   assert.equal(lastPayload.model,model);
+   assert.equal(lastPayload.async,true);
+   assert.equal(jobs[0].nsfw,true);
+   pollVideo={status:'completed'};
+   const {generation}=await (await get(jobs[0].id)).json();
+   assert.equal(generation.status,'completed');
+   assert.match(generation.videoUrl,/\/adult\//);
+   assert.deepEqual(sourceFetches,['https://llm.siraya.ai/v1/videos/provider-owned-job/content']);
+   assert.equal(providerCalls,1);
+ });
  await test('Veo async completion fetches the exact owner-scoped content URL with its pinned key',async()=>{
    assert.equal((await send(body(1,'video',{model:'veo-3.1-generate-001'}))).status,201);
    pollVideo={status:'completed'};

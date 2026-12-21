@@ -54,7 +54,8 @@ export function modelLabel(value: string | null | undefined): string {
   if (!clean) return "模型";
   if (clean.toLowerCase() === "kling-4.5-preview") return "Kling 4.5 Preview";
   if (clean.toLowerCase() === "magi-2") return "MAGI-2";
-  if (/^happywan(?:[- ]prime)?$/i.test(clean)) return /prime$/i.test(clean) ? "HappyWan Prime" : "HappyWan";
+  const happyWan = /^happywan([- ]prime)?([- ]spicy)?$/i.exec(clean);
+  if (happyWan) return "HappyWan" + (happyWan[1] ? " Prime" : "") + (happyWan[2] ? " Spicy" : "");
   if (/^wan3\.0-video(?:-prime)?$/i.test(clean)) return /-prime$/i.test(clean) ? "Wan 3.0 Prime" : "Wan 3.0";
   // Display labels may pass through this formatter more than once.
   if (/^minimax[-\s]+(?:h3(?:[-\s]+max)?|m3)$/i.test(clean)) return /^minimax[-\s]+m3$/i.test(clean) ? "MiniMax M3" : /[-\s]+max$/i.test(clean) ? "MiniMax H3 Max" : "MiniMax H3";

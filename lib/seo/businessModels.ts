@@ -1,5 +1,6 @@
 import type { ModelPage } from "./models";
 import { k } from "../i18n/k";
+import { HAPPYWAN_MODELS } from "../businessDedicatedVideo";
 export const BUSINESS_MODEL_PAGES: ModelPage[] = [
   { slug: "seedance-2-6", id: "SIRAYA-Seedance-2.6", kind: "video", vendor: "ByteDance", workspace: "business", updatedAt: "2026-12-21",
     tagline: k("用 4K 拍出單鏡頭的細節。"), blurb: k("選擇 720p、1080p 或 4K，指定 4–30 秒。先寫主體動作，再指定運鏡。可搭配首尾幀、混合參考、影片編輯或延伸。"),
@@ -51,7 +52,19 @@ export const BUSINESS_MODEL_PAGES: ModelPage[] = [
     bestFor: [k("文字描述的插畫與場景")], notFor: [k("參考圖編修與透明背景")],
     sourceUrl: "https://docs.siraya.ai/docs/api-reference/generative-model-api/text-to-image/z-image/",
     faqs: [{ question: k("HTTP 200 為什麼不代表圖片生成完成？"), answer: k("HTTP 200 只代表請求收到成功回應。本站仍會檢查成品欄位、下載圖片並保存；若回傳錯誤、缺少圖片或無法保存，工作會顯示失敗原因及請求編號，不會自動重送付費生成。") }] },
-  ...["happywan", "happywan-prime"].map((id): ModelPage => ({
+  ...HAPPYWAN_MODELS.map((id): ModelPage => id.endsWith("-spicy") ? {
+    slug: id, id, kind: "video", vendor: "Alibaba", workspace: "business", updatedAt: "2026-12-19",
+    tagline: id === "happywan-spicy" ? k("成人版 · 用文字或參考素材設計鏡頭。") : k("成人版 · 用 Prime 編輯或延伸鏡頭。"),
+    blurb: id === "happywan-spicy"
+      ? k("HappyWan Spicy 是商務工作室的 18+ 影片模型。完成年齡驗證後，選擇文字生影片、首尾幀或混合參照，描述主體動作與鏡頭運動。")
+      : k("HappyWan Prime Spicy 是商務工作室的 18+ Prime 影片模型。完成年齡驗證後，可從文字或圖片開始，也可加入原始影片，指定要修改或延續的動作。"),
+    bestFor: [k("產品換景、延續單一鏡頭")], notFor: [k("超過 1080p 的輸出")],
+    sourceUrl: "https://docs.siraya.ai/docs/api-reference/generative-model-api/text-to-video/happywan/",
+    faqs: [
+      { question: k("為什麼選單中找不到 Spicy？"), answer: k("商務工作室只列出目前 SIRAYA 金鑰獲授權的版本。Spicy 和 Prime Spicy 各自需要授權，費用依 SIRAYA 帳單計算。") },
+      { question: k("成人版有哪些可調設定？"), answer: k("本站沿用 HappyWan 的設定，可選 480p、720p 或 1080p，片長可自動決定或指定 2–45 秒。影片編輯沿用原片長。SIRAYA 已列出成人版型號，公開文件只說明一般版和 Prime。本站已驗證送出格式，尚未實測成人版出片。") },
+    ],
+  } : ({
     slug: id, id, kind: "video", vendor: "Alibaba", workspace: "business", updatedAt: "2026-12-09",
     tagline: id === "happywan" ? k("用首尾幀與混合素材製作短片。") : k("用 Prime 排入較快的生成流程。"),
     blurb: k("商務工作室支援文字生成、首幀、首尾幀、混合參照、影片編輯與延伸。選擇 480p、720p 或 1080p，指定 2–45 秒或自動時長。"), bestFor: [k("產品換景、延續單一鏡頭")], notFor: [k("超過 1080p 的輸出")],

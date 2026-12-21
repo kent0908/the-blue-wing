@@ -22,6 +22,7 @@ function load(file){
  const newPages=catalog.MODEL_PAGES.filter(p=>p.workspace==="business");
  assert.equal(new Set(catalog.MODEL_PAGES.map(p=>p.slug)).size,catalog.MODEL_PAGES.length);
  for(const p of newPages){
+  if(p.id.startsWith("happywan")) assert.equal(load("lib/modelBadge.ts").modelBadgeFor(p.id).letter,"HW");
   assert.ok(biz.buildBusinessModelCatalog({data:[{id:p.id}]}).models.some(m=>m.id===p.id));
   assert.equal(catalog.modelPricing(p,[{modelId:p.id,active:true,credits:999}]),null);
   for(const key of [p.tagline,p.blurb,...p.bestFor,...p.notFor,...(p.faqs??[]).flatMap(f=>[f.question,f.answer])]){
@@ -56,6 +57,12 @@ function load(file){
  }
  // Every current release has a public guide and every guide's specs use the executable adapter.
  for(const id of ["kling-4.0","kling-4.0-flash","Dola-Seedream-5.5","SIRAYA-Seedance-2.5-flash","z-image-spicy","z-image-spicy-pro"])assert.ok(newPages.some(p=>p.id===id));
- console.log("PASS model release coverage, 21 three-language page renders, metadata, grants, business pricing and visible FAQ/schema parity");
+ for(const id of ["happywan-spicy","happywan-prime-spicy"]){
+   const p=catalog.modelPageBySlug(id);
+   assert.equal(p.id,id);
+   assert.equal(p.workspace,"business");
+   assert.equal(catalog.modelSpecs(p).maxSeconds,45);
+ }
+ console.log("PASS model release coverage, "+newPages.length*3+" localized page renders, metadata, grants, business pricing and visible FAQ/schema parity");
 })().catch(e=>{console.error(e);process.exitCode=1});
 function escape(s){return s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#x27;");}
