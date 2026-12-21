@@ -40,7 +40,7 @@ const zh = {
   ruleCredits: "草稿與成片分別扣點。成片不免費、不折抵草稿費用；提交前會顯示這次所需點數。",
   ruleAudio: "成片沿用草稿的提示詞、參考素材、時長、比例、種子與音訊設定；請在草稿階段確認。",
   finishTitle: "你的下一個鏡頭，從這裡開始。", finishText: "帶上一個想法，先讓它動起來。",
-  homeTitle: "先找到鏡頭，再完成細節。", homeDescription: "先用 480p 草稿審看構圖、動作與節奏，滿意後再沿用草稿生成 1080p。讓值得留下的鏡頭，走向完整的畫面。", homeCta: "看見草稿與成片的差異",
+  homeTitle: "未完成的光", homeDescription: "拖曳分界，看看紙城裡的光影。", homeCta: "看完整製作過程",
   comparisonControls: "草稿與成片比較控制", filmControls: "展示影片播放控制",
 };
 
@@ -72,7 +72,7 @@ export const DRAFT_COPY: Record<Locale, DraftCopy> = {
     ruleCredits: "Draft and final are charged separately. The final is neither free nor credited against the draft cost. The required points are shown before submission.",
     ruleAudio: "Finals inherit the draft’s prompt, references, duration, aspect ratio, seed and audio settings. Confirm these during the draft stage.",
     finishTitle: "Your next shot begins here.", finishText: "Bring an idea. See it move.",
-    homeTitle: "Find the shot. Finish the detail.", homeDescription: "Review framing, motion and rhythm in a 480p draft, then create a 1080p final from the draft you choose. Give the shot worth keeping a finished frame.", homeCta: "Discover the difference",
+    homeTitle: "The Unfinished Light", homeDescription: "Slide to compare the light on the paper city.", homeCta: "Explore the process",
     comparisonControls: "Draft and final comparison controls", filmControls: "Showcase film playback controls",
   },
   ja: {
@@ -100,7 +100,7 @@ export const DRAFT_COPY: Record<Locale, DraftCopy> = {
     ruleCredits: "草稿と完成映像には、それぞれポイントが必要です。完成映像は無料ではなく、草稿の料金も差し引かれません。送信前に必要ポイントを表示します。",
     ruleAudio: "完成映像は草稿のプロンプト・参考素材・長さ・縦横比・シード・音声設定を引き継ぎます。草稿の段階でご確認ください。",
     finishTitle: "次のショットは、ここから。", finishText: "一つの想像を、まず動かしてみる。",
-    homeTitle: "構図を見つけ、細部を仕上げる。", homeDescription: "480p の草稿で構図・動き・リズムを確認し、納得できたら、その草稿から 1080p を生成。残したいショットを、細部まで仕上げる。", homeCta: "草稿と完成映像の違いを見る",
+    homeTitle: "未完成の光", homeDescription: "境界を動かして、紙の街の光を見比べてください。", homeCta: "制作の流れを見る",
     comparisonControls: "草稿と完成映像の比較操作", filmControls: "展示映像の再生操作",
   },
 };

@@ -13,8 +13,9 @@ function timeLabel(value: number) {
 }
 
 /** Stop decoding off-screen films and respect motion preferences until explicit playback. */
-function useFilmVisibility() {
+function useFilmVisibility(lazy = false) {
   const region = useRef<HTMLDivElement>(null);
+  const [loaded, setLoaded] = useState(!lazy);
   const [visible, setVisible] = useState(false);
   const [reduced, setReduced] = useState(true);
   useEffect(() => {
@@ -22,11 +23,14 @@ function useFilmVisibility() {
     const update = () => setReduced(query.matches);
     update();
     query.addEventListener("change", update);
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.15 });
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLoaded(true);
+      setVisible(entry.isIntersecting);
+    }, { threshold: 0.15 });
     if (region.current) observer.observe(region.current);
     return () => { query.removeEventListener("change", update); observer.disconnect(); };
   }, []);
-  return { region, visible, reduced };
+  return { region, visible, reduced, loaded };
 }
 
 function ShowcaseFilm({ compact = false }: { compact?: boolean }) {
@@ -64,26 +68,28 @@ function ShowcaseFilm({ compact = false }: { compact?: boolean }) {
   </div>;
 }
 
-function DraftComparison() {
+function DraftComparison({ home = false }: { home?: boolean }) {
   const copy = DRAFT_COPY[useLocale()];
-  const { region, visible, reduced } = useFilmVisibility();
+  const { region, visible, reduced, loaded } = useFilmVisibility(home);
   const draft = useRef<HTMLVideoElement>(null);
   const final = useRef<HTMLVideoElement>(null);
   const [view, setView] = useState<"compare" | "draft" | "final">("compare");
-  const [divider, setDivider] = useState(50);
+  const [divider, setDivider] = useState(home ? 34 : 50);
   const [detail, setDetail] = useState(false);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(!home);
   const [explicitPlay, setExplicitPlay] = useState(false);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [duration, setDuration] = useState(media.durationSeconds);
   const [progress, setProgress] = useState(0);
   const available = Boolean(media.comparisonDraft && media.comparisonFinal);
+  const poster = home ? "/season-one/light.jpg" : media.comparisonPoster || undefined;
   const shouldPlay = available && ready && playing && visible && (!reduced || explicitPlay) && !failed;
   useEffect(() => {
-    if (!available) return;
+    if (!available || !loaded) return;
     const a = draft.current, b = final.current;
     if (!a || !b) return;
+    let cue = home;
     const checkReady = () => {
       if (a.error || b.error) { setReady(false); setFailed(true); setPlaying(false); return; }
       // Metadata is enough to start/seek; requiring a decoded frame can deadlock
@@ -91,6 +97,11 @@ function DraftComparison() {
       if (a.readyState < 1 || b.readyState < 1 || !a.videoWidth || !b.videoWidth) return;
       if (!Number.isFinite(a.duration) || !Number.isFinite(b.duration) || a.duration <= 0 || b.duration <= 0) return;
       setDuration(Math.min(a.duration, b.duration));
+      if (cue) {
+        // Open on the colonnade, with the same frame on each side.
+        cue = false;
+        a.currentTime = b.currentTime = Math.min(9.55, a.duration, b.duration);
+      }
       setReady(true);
     };
     const resetReady = () => setReady(false);
@@ -108,7 +119,7 @@ function DraftComparison() {
         player.removeEventListener("emptied", resetReady);
       }
     };
-  }, [available]);
+  }, [available, loaded, home]);
   useEffect(() => {
     const a = draft.current, b = final.current;
     if (!a || !b) return;
@@ -123,7 +134,7 @@ function DraftComparison() {
     if (shouldPlay) {
       a.currentTime = b.currentTime;
       void Promise.all([a.play(), b.play()]).then(() => { if (active) frame = requestAnimationFrame(sync); }).catch(() => {
-        a.pause(); b.pause(); if (active) setPlaying(false);
+        if (active) { a.pause(); b.pause(); setPlaying(false); }
       });
     } else { a.pause(); b.pause(); }
     return () => { active = false; cancelAnimationFrame(frame); a.pause(); b.pause(); };
@@ -135,39 +146,40 @@ function DraftComparison() {
   const failure = () => { setFailed(true); setPlaying(false); };
   const clip = view === "draft" ? "inset(0 100% 0 0)" : view === "final" ? "inset(0 0 0 0)" : `inset(0 0 0 ${divider}%)`;
   return <div ref={region} className={styles.comparison}>
-    <div className={styles.compareToolbar}>
+    {!home && <div className={styles.compareToolbar}>
       <div className={styles.modeButtons} role="group" aria-label={copy.comparisonControls}>
         {(["compare", "draft", "final"] as const).map(mode => <button key={mode} aria-pressed={view === mode} onClick={() => setView(mode)}>{copy[mode]}</button>)}
       </div>
       <button className={styles.detailButton} aria-pressed={detail} onClick={() => setDetail(!detail)}>{detail ? copy.fullFrame : copy.detail} <span aria-hidden="true">{detail ? "↙" : "↗"}</span></button>
-    </div>
+    </div>}
     <div className={`${styles.compareStage} ${detail ? styles.detailStage : ""}`}>
       {available ? <>
-        <video ref={draft} src={media.comparisonDraft} poster={media.comparisonPoster || undefined} muted loop playsInline preload="metadata" aria-label={copy.draft} onError={failure} />
-        <div className={styles.finalLayer} style={{ clipPath: clip }}><video ref={final} src={media.comparisonFinal} poster={media.comparisonPoster || undefined} muted loop playsInline preload="metadata" aria-label={copy.final} onError={failure} onTimeUpdate={() => setProgress(final.current?.currentTime ?? 0)} /></div>
+        <video ref={draft} src={loaded ? media.comparisonDraft : undefined} poster={poster} muted loop playsInline preload="metadata" aria-label={copy.draft} onError={failure} />
+        <div className={styles.finalLayer} style={{ clipPath: clip }}><video ref={final} src={loaded ? media.comparisonFinal : undefined} poster={poster} muted loop playsInline preload="metadata" aria-label={copy.final} onError={failure} onTimeUpdate={() => setProgress(final.current?.currentTime ?? 0)} /></div>
       </> : <div className={styles.preparing} role="status">{copy.preparing}</div>}
-      {(view === "draft" || (view === "compare" && divider > 18)) && <span className={`${styles.resolution} ${styles.draftLabel}`}>480p <small>{media.draftWidth} × {media.draftHeight}</small></span>}
-      {(view === "final" || (view === "compare" && divider < 82)) && <span className={`${styles.resolution} ${styles.finalLabel}`}>1080p <small>{media.finalWidth} × {media.finalHeight}</small></span>}
+      {(view === "draft" || (view === "compare" && divider > 18)) && <span className={`${styles.resolution} ${styles.draftLabel}`}>{home ? copy.draft : "480p"} <small>{media.draftWidth} × {media.draftHeight}</small></span>}
+      {(view === "final" || (view === "compare" && divider < 82)) && <span className={`${styles.resolution} ${styles.finalLabel}`}>{home ? copy.final : "1080p"} <small>{media.finalWidth} × {media.finalHeight}</small></span>}
       {view === "compare" && <div aria-hidden="true" className={styles.divider} style={{ left: `${divider}%` }}><span>↔</span></div>}
-      {view === "compare" && <input className={styles.stageRange} type="range" min="0" max="100" step="1" value={divider} onChange={event => setDivider(Number(event.target.value))} tabIndex={-1} aria-hidden="true" />}
+      {view === "compare" && <input className={styles.stageRange} type="range" min="0" max="100" step="1" value={divider} onChange={event => setDivider(Number(event.target.value))} tabIndex={home ? 0 : -1} aria-label={copy.divider} aria-hidden={!home} />}
       {detail && <span className={styles.detailLabel}>1.8×</span>}
       {failed && <div role="status" className={styles.mediaError}><p>{copy.mediaError}</p><button onClick={() => { setFailed(false); setReady(false); setPlaying(true); draft.current?.load(); final.current?.load(); }}>{copy.retry}</button></div>}
     </div>
-    {view === "compare" && <label className={styles.dividerControl}><span>{copy.draft}</span><input type="range" min="0" max="100" step="1" value={divider} onChange={event => setDivider(Number(event.target.value))} aria-label={copy.divider} /><span>{copy.final}</span></label>}
+    {!home && view === "compare" && <label className={styles.dividerControl}><span>{copy.draft}</span><input type="range" min="0" max="100" step="1" value={divider} onChange={event => setDivider(Number(event.target.value))} aria-label={copy.divider} /><span>{copy.final}</span></label>}
     <div className={styles.timeline}>
       <button disabled={!available || !ready || failed} onClick={() => { setExplicitPlay(true); setPlaying(shouldPlay ? false : true); }} aria-label={shouldPlay ? copy.pause : copy.play}><span aria-hidden="true">{shouldPlay ? "Ⅱ" : "▶"}</span></button>
       <input type="range" min="0" max={duration || 1} step="0.01" value={Math.min(progress, duration)} onChange={event => seek(Number(event.target.value))} disabled={!ready || failed} aria-label={copy.seek} aria-valuetext={`${timeLabel(progress)} / ${timeLabel(duration)}`} />
       <span>{timeLabel(progress)} / {timeLabel(duration)}</span>
     </div>
-    <p className={styles.originalNote}>{copy.original}</p>
+    {home ? <div className={styles.comparisonNote}><span>{copy.homeDescription}</span>
+      <Link href="/seedance-draft">{copy.homeCta} ↗</Link></div> : <p className={styles.originalNote}>{copy.original}</p>}
   </div>;
 }
 
 export function SeedanceDraftHomeEntry() {
   const copy = DRAFT_COPY[useLocale()];
   return <section className={styles.homeEntry} aria-labelledby="draft-home-title">
-    <div className={styles.homeEntryText}><p className={styles.eyebrow}>SEEDANCE 2.5 / DRAFT TO FINAL</p><h2 id="draft-home-title">{copy.homeTitle}</h2><p>{copy.homeDescription}</p><Link href="/seedance-draft">{copy.homeCta}<span aria-hidden="true">↗</span></Link></div>
-    <ShowcaseFilm compact />
+    <div className={styles.homeEntryText}><h2 id="draft-home-title">{copy.homeTitle}</h2><span>Seedance 2.5　/　0:24</span></div>
+    <DraftComparison home />
   </section>;
 }
 

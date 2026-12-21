@@ -29,9 +29,13 @@ export default function AppFrame({children}:{children:React.ReactNode}) {
       <div className="h-[calc(100%_-_48px)]"><Sidebar/></div>
     </dialog>
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex items-center bg-black"><button type="button" aria-label={t.nav.openNav} onClick={()=>drawer.current?.showModal()} className="shrink-0 p-3 text-xl md:hidden">☰</button><div className="min-w-0 flex-1"><Suspense fallback={<div className="h-14"/>}><TopBar/></Suspense></div></div>
+      <div className="flex items-center bg-black">
+        <button type="button" aria-label={t.nav.openNav} onClick={()=>drawer.current?.showModal()} className="shrink-0 p-3 text-xl md:hidden">☰</button>
+        {/* Keep chat mounted between pages. Canvas editors reserve the edge for their controls. */}
+        {!path.startsWith("/canvas/") && <SupportChat/>}
+        <div className="min-w-0 flex-1"><Suspense fallback={<div className="h-14"/>}><TopBar/></Suspense></div>
+      </div>
       <main className="min-h-0 flex-1">{children}</main>
     </div>
-  </div>{/* Editors reserve the bottom edge for canvas controls. Help stays in TopBar. */}
-  {!path.startsWith("/canvas/") && <SupportChat/>}</>;
+  </div></>;
 }
