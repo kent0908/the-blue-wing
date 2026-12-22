@@ -17,7 +17,64 @@ function load(file){
  new Function("require","module","exports",ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText)(req,m,m.exports);
  return m.exports;
 }
+function checkPublicModels() {
+ const {isNewModel,showcaseBadge,newestFirst}=load("lib/modelNew.ts");
+ const legacyFirst=["gpt-image-2.5-sunburst","gpt-image-2","Dola-Seedream-5.5","gemini-nano-banana-3","gpt-image-2.6-flare","gpt-image-2.6-sunburst","gpt-image-2.5-flare"];
+ const order=ids=>newestFirst(ids.map(id=>({id}))).map(m=>m.id);
+ assert.deepEqual(order(legacyFirst),[legacyFirst[4],legacyFirst[5],legacyFirst[2],legacyFirst[3],legacyFirst[0],legacyFirst[6],legacyFirst[1]]);
+ assert.equal(order([...legacyFirst,"gpt-image-2.10-flare"])[0],"gpt-image-2.10-flare");
+ assert.deepEqual(order(["kling-4.0","magi-2","SIRAYA-Seedance-2.5","kling-4.5-preview","SIRAYA-Seedance-2.6"]).slice(0,3),["SIRAYA-Seedance-2.6","kling-4.5-preview","magi-2"]);
+ for(const file of ["ModelFunctionMenu","Sidebar","canvas/CanvasEditor","business/BusinessStudioNav","business/BusinessWorkspace","business/BusinessModelCatalog","business/BusinessWorkflowEditor"]){
+   assert.match(fs.readFileSync("components/"+file+".tsx","utf8"),/newestFirst\(/,file);
+ }
+ const {publicCatalog}=load("lib/publicPicker.ts");
+ const {modalityOf}=load("lib/pricing.ts");
+ const {MODEL_PAGES}=load("lib/seo/models.ts");
+ const ids=["gpt-image-2.5-sunburst","gpt-image-2.5-flare","gpt-image-2.6-sunburst","gpt-image-2.6-flare",
+   "SIRAYA-Seedance-2.5","SIRAYA-Seedance-2.6","kling-4.0","kling-4.5-preview","magi-2","happywan","happywan-prime"];
+ const catalog=ids.map(id=>({id,modality:modalityOf(id)}));
+ assert.equal(modalityOf("magi-2"),"video");
+ for(const {id} of catalog) {
+   const fresh=/^(?:gpt-image-2\.6-|SIRAYA-Seedance-2\.6$|kling-4\.5-preview$|magi-2$)/.test(id);
+   assert.equal(isNewModel(id,catalog),fresh,id);
+   for(const badge of ["新","NEW","new",null]) assert.equal(showcaseBadge(badge,id,catalog),fresh?"新":null,id);
+   assert.equal(showcaseBadge("熱門",id,catalog),"熱門");
+ }
+ assert.equal(isNewModel("gpt-image-2.6-flare",[{id:"gpt-image-2.10-sunburst"}]),false);
+ assert.equal(isNewModel("kling-4.5-preview",[{id:"kling-5.0"}]),false);
+ assert.equal(isNewModel("NSFW-Seedance-2.5"),false);
+ const rates=catalog.map(m=>({modelId:m.id,modality:m.modality}));
+ const available=publicCatalog(catalog,rates.filter(r=>!r.modelId.includes("image-2.6")));
+ assert.deepEqual(available.filter(m=>!m.available).map(m=>m.id),ids.slice(2,4));
+ assert.deepEqual(available.filter(m=>m.available).map(m=>m.id),[ids[0],ids[1],ids[4],ids[6]]);
+ const businessPages=MODEL_PAGES.filter(m=>m.workspace);
+ // A BYOK guide may describe a model also sold for credits. Its URL still
+ // opens BYOK, while the model ID may be usable directly in /studio.
+ const {tariffFor}=load("lib/retailMeter.ts");
+ for(const entry of businessPages) {
+   if(tariffFor(entry.id)) continue;
+   assert.equal(publicCatalog([{id:entry.id,modality:entry.kind}],rates).length,0,entry.slug);
+ }
+ for(const file of ["app/page.tsx","app/landing/page.tsx","components/FilmSeason.tsx","components/HeroCarousel.tsx","components/IndustryCreativeHub.tsx","components/SeedanceDraftShowcase.tsx"]){
+   const src=fs.readFileSync(file,"utf8");
+   assert.doesNotMatch(src,/\/business(?:[/?'"`#]|$)/,file);
+   for(const m of businessPages) assert.ok(!src.includes("/models/"+m.slug),file+" -> "+m.slug);
+ }
+ for(const file of ["components/ModelFunctionMenu.tsx","components/Sidebar.tsx","components/canvas/CanvasEditor.tsx"]){
+   const src=fs.readFileSync(file,"utf8");
+   assert.match(src,/isNewModel\([\w.]+,\s*\w+\)/,file);
+ }
+ const home=fs.readFileSync("app/page.tsx","utf8");
+ assert.match(home,/showcaseBadge\(/);
+ assert.match(home,/showcase\.filter\(usable\)/);
+ for(const [,mode,id] of home.matchAll(/targetMode: "(\w+)", modelId: "([^"]+)"/g)){
+   assert.equal(modalityOf(id),mode,id);
+   assert.equal(publicCatalog([{id,modality:mode}],[]).length,1,id);
+ }
+ console.log("PASS public homepage routes, business isolation, picker availability and badge rollover");
+}
 (async()=>{
+ checkPublicModels();
  const catalog=load("lib/seo/models.ts"),biz=load("lib/businessModelCatalog.ts"),page=load("app/models/[slug]/page.tsx"),translations=load("lib/i18n/strings/parts/modelRelease.ts");
  const newPages=catalog.MODEL_PAGES.filter(p=>p.workspace==="business");
  assert.equal(new Set(catalog.MODEL_PAGES.map(p=>p.slug)).size,catalog.MODEL_PAGES.length);
@@ -33,7 +90,8 @@ function load(file){
  assert.deepEqual(catalog.modelSpecs(newPages.find(p=>p.id==="kling-4.0-flash")).resolutions,["720p"]);
  assert.equal(catalog.modelSpecs(newPages.find(p=>p.id==="z-image-spicy")).refImages,false);
  assert.equal(catalog.modelSpecs(newPages.find(p=>p.id==="Dola-Seedream-5.5")).maxRefs,10);
- for(locale of ["zh-Hant","en","ja"])for(const p of newPages){
+ const locales=["zh-Hant","zh-Hans","en","ja"];
+ for(locale of locales)for(const p of newPages){
   const params=Promise.resolve({slug:p.slug});
   const html=renderToStaticMarkup(await page.default({params}));
   const data=[...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m=>JSON.parse(m[1]));
@@ -63,6 +121,6 @@ function load(file){
    assert.equal(p.workspace,"business");
    assert.equal(catalog.modelSpecs(p).maxSeconds,45);
  }
- console.log("PASS model release coverage, "+newPages.length*3+" localized page renders, metadata, grants, business pricing and visible FAQ/schema parity");
+ console.log("PASS model release coverage, "+newPages.length*locales.length+" localized page renders, metadata, grants, business pricing and visible FAQ/schema parity");
 })().catch(e=>{console.error(e);process.exitCode=1});
 function escape(s){return s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#x27;");}

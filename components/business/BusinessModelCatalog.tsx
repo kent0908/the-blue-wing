@@ -1,5 +1,6 @@
 "use client";
 
+import { isNewModel, newestFirst } from "@/lib/modelNew";
 import { useId, useMemo, useState } from "react";
 import ModelLogo from "@/components/ModelLogo";
 import { useLocale } from "@/lib/i18n/client";
@@ -13,7 +14,7 @@ export default function BusinessModelCatalog({ models, unavailableModels, upstre
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const entries = useMemo(() => [
-    ...models.map(model => ({ id: model.id, name: model.displayName, category: model.modality as string, adult: model.nsfw, ready: true, reason: "" })),
+    ...newestFirst(models).map(model => ({ id: model.id, name: model.displayName, category: model.modality as string, adult: model.nsfw, ready: true, reason: "" })),
     ...unavailableModels.map(model => ({ id: model.id, name: model.displayName, category: model.category as string, adult: !!model.nsfw, ready: false, reason: model.reason })),
   ].sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)), [models, unavailableModels]);
   const categories = ["all", "image", "video", "text", "tool", "adultModels"] as const;
@@ -24,7 +25,7 @@ export default function BusinessModelCatalog({ models, unavailableModels, upstre
     <div className={styles.catalogMeta}><div className={styles.filters} role="group" aria-label={t.models}>{categories.map(value => <button key={value} type="button" aria-pressed={category === value} onClick={() => setCategory(value)}>{t[value]}</button>)}</div><span role="status" title={t.count.replace("{count}", String(upstreamTotal || entries.length))}>{t.count.replace("{count}", String(visible.length))}</span></div>
     <div className={styles.modelRows} aria-busy={loading}>{visible.map(entry => <article className={styles.modelRow} key={entry.id}>
       <ModelLogo id={entry.id} size={32} />
-      <div className={styles.modelIdentity}><h3>{entry.name}</h3><p>{entry.id}</p>
+      <div className={styles.modelIdentity}><h3>{entry.name}{entry.ready && isNewModel(entry.id, models) && <small className="ms-2 text-[10px] text-[#7ff0cd]">NEW</small>}</h3><p>{entry.id}</p>
         {!entry.ready && <p>{entry.reason === "retired" ? t.retired : entry.reason === "adapter_pending" ? t.adapterPending : t.adapterRequired}</p>}
       </div>
       <span className={styles.category}>{categoryText(entry.category)}{entry.adult ? ` · ${t.adultModels}` : ""}</span>

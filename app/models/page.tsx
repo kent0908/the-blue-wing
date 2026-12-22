@@ -1,3 +1,4 @@
+import { isNewModel, newestFirst } from "@/lib/modelNew";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { MODEL_PAGES, modelPageName, modelPricing, modelSpecs } from "@/lib/seo/models";
@@ -40,9 +41,9 @@ export default async function ModelsIndex() {
    {groups.map(g=><section id={g.kind} key={g.kind} className="scroll-mt-8 pt-12 sm:pt-16">
     <div className="mb-8 grid gap-4 md:grid-cols-[1fr_1fr]"><div><p className="mb-3 text-[11px] tracking-[0.2em] text-[#a6b7a9]">{g.number} / {tr(g.label)}</p><h2 className="font-serif text-3xl font-normal sm:text-4xl">{tr(g.title)}</h2></div><p className="max-w-sm text-sm leading-7 text-[#999e94] md:self-end md:justify-self-end">{g.sub}</p></div>
     <ul className="grid gap-x-10 lg:grid-cols-2">
-     {MODEL_PAGES.filter(m=>m.kind===g.kind).map(m=>{const s=modelSpecs(m),p=modelPricing(m,rates);const facts=m.kind==='video'?[s.resolutions.join(' / '),tr('最長 {n} 秒', { n: s.maxSeconds ?? 0 })]:[tr('{n} 種尺寸', { n: s.sizes.length }),s.refImages?tr("可使用參考圖"):tr("文字創作")];return <li key={m.slug} className="border-t border-[#2d312b]">
+     {newestFirst(MODEL_PAGES).filter(m=>m.kind===g.kind).map(m=>{const s=modelSpecs(m),p=modelPricing(m,rates);const facts=m.kind==='video'?[s.resolutions.join(' / '),tr('最長 {n} 秒', { n: s.maxSeconds ?? 0 })]:[tr('{n} 種尺寸', { n: s.sizes.length }),s.refImages?tr("可使用參考圖"):tr("文字創作")];return <li key={m.slug} className="border-t border-[#2d312b]">
       <Link href={`/models/${m.slug}`} className="group block h-full py-7 outline-offset-4 transition-colors hover:bg-[#ffffff03] focus-visible:outline focus-visible:outline-[#b6c7bc] sm:py-8">
-       <div className="flex items-center gap-3"><ModelLogo id={m.id} size={30}/><h3 className="min-w-0 flex-1 break-words text-[17px] font-medium tracking-wide">{modelPageName(m)}</h3><span aria-hidden="true" className="text-[#8b9d8e] transition-transform group-hover:translate-x-1">↗</span></div>
+       <div className="flex items-center gap-3"><ModelLogo id={m.id} size={30}/><h3 className="min-w-0 flex-1 break-words text-[17px] font-medium tracking-wide">{modelPageName(m)}{m.workspace !== "sand" && isNewModel(m.id, MODEL_PAGES) && <small className="ms-2 text-[10px] text-[#7ff0cd]">NEW</small>}</h3><span aria-hidden="true" className="text-[#8b9d8e] transition-transform group-hover:translate-x-1">↗</span></div>
        {m.workspace && <p className="mt-3 text-xs text-[#b6c7bc]">{m.workspace === "sand" ? tr("商務工作室 · 自備 Sand AI 金鑰") : tr("商務工作室 · 自備 SIRAYA 金鑰")}</p>}
        <p className="mt-5 max-w-[38ch] text-[14px] leading-7 text-[#c0c2b7]">{tr(m.tagline)}</p>
        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-[#21251f] pt-4 text-[11px] leading-5 text-[#8d968a]"><span>{facts.join(' · ')}</span>{p&&<span className="whitespace-nowrap">{p.perUnit} {tr("點／")}{tr(p.unit)} {tr("起")}</span>}</div>

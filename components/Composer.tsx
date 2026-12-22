@@ -55,6 +55,7 @@ import { klingCopy } from "@/lib/i18n/kling";
 import { supportsImageWatermark, supportsVideoWatermark } from "@/lib/watermark";
 import { AUDIO_MODELS } from "@/lib/audioModels";
 import ModelFunctionMenu from "./ModelFunctionMenu";
+import { hasPublicRate } from "@/lib/publicPicker";
 import { modelFunctionSelection } from "@/lib/modelFunctionSelection";
 import { useT, useTr, useLocale } from "@/lib/i18n/client";
 import { DRAFT_COMPOSER_COPY } from "@/lib/i18n/draftComposer";
@@ -846,7 +847,7 @@ export default function Composer({
             <IconChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
           </>
         )}>
-          {(close) => <ModelFunctionMenu models={available} mode={mode} selectedModel={resolvedModel} selectedOperation={operation} loading={loadingModels} error={modelsError} onSelect={(id,operation)=>{selectModelFunction(id,operation);close();}} />}
+          {(close) => <ModelFunctionMenu models={available.map(m => ({...m, disabled: !loadingRates && !hasPublicRate(rates, m.id, m.modality)}))} mode={mode} selectedModel={resolvedModel} selectedOperation={operation} loading={loadingModels} error={modelsError} onSelect={(id,operation)=>{selectModelFunction(id,operation);close();}} />}
         </Popover>
         {(mode==="image"||mode==="video") && <GenerationModePanel key={`${mode}:${resolvedModel}:${operation}`} model={resolvedModel} kind={mode} operation={operation} selected={providerIds} onSelected={ids=>setProviderSelection({model:resolvedModel,operation,ids})} />}
 

@@ -1,9 +1,9 @@
 "use client";
 
 import { getGenerationModes } from "@/lib/generationModes";
-import { videoResolutionsForModel } from "@/lib/videoModels";
+import { fetchPublicCatalog } from "@/lib/publicPicker";
 import { modelLabel } from "@/lib/modelLabel";
-import { isNewModel } from "@/lib/modelNew";
+import { isNewModel, newestFirst } from "@/lib/modelNew";
 import { useLocale, useT, useTr } from "@/lib/i18n/client";
 import { businessCopy } from "@/lib/i18n/business";
 import { modeLabel, type Dict } from "@/lib/i18n/dict";
@@ -82,6 +82,7 @@ interface SidebarModel {
   id: string;
   displayName: string;
   modality: string;
+  available: boolean;
 }
 
 interface FlyoutState {
@@ -121,7 +122,7 @@ function ModelFlyoutPortal({
   const t = useT();
   const tr = useTr();
   const [sub, setSub] = useState<{ id: string; top: number } | null>(null);
-  const list = models.filter((m) => m.modality === state.modality && !/nsfw/i.test(m.id) && (m.modality !== "video" || videoResolutionsForModel(m.id).length > 0));
+  const list = newestFirst(models.filter((m) => m.modality === state.modality));
   return createPortal(
     <>
     <div
@@ -133,14 +134,22 @@ function ModelFlyoutPortal({
       <div className="px-2 pb-1.5 pt-1 text-[11px] text-[#8a8a8a]">{t.nav.modelsHeading}</div>
       {list.length === 0 && <div className="px-2 py-3 text-center text-[11px] text-[#6d6d6d]">{t.nav.loading}</div>}
       {list.map((m) => {
+        const label = <>
+          <ModelLogo id={m.id} size={28} />
+          <span className="min-w-0 flex-1 whitespace-normal break-words text-[13px] leading-snug">
+            {modelLabel(m.displayName)}
+            {!m.available && <small className="block text-[#aaa]">{tr("尚未開放")}</small>}
+          </span>
+          {isNewModel(m.id, list) && <BadgeTag badge={{ text: "NEW", tone: "new" }} />}
+        </>;
+        if (!m.available) return <div key={m.id} aria-disabled="true" className="bw-menu-item" onMouseEnter={() => setSub(null)}>{label}</div>;
         return (
           <Link onMouseEnter={(e) => setSub({id:m.id,top:Math.min(e.currentTarget.getBoundingClientRect().top,window.innerHeight-300)})} onFocus={(e) => setSub({id:m.id,top:Math.min(e.currentTarget.getBoundingClientRect().top,window.innerHeight-300)})} key={m.id} href={`/studio?mode=${state.modality}&model=${encodeURIComponent(m.id)}`} className="bw-menu-item"
             onClick={(event) => {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               window.dispatchEvent(new CustomEvent("bluewing:model-select", { detail: { mode: state.modality, model: m.id } }));
             }}>
-            <ModelLogo id={m.id} size={28} />
-            <span className="min-w-0 flex-1 truncate text-[13px]">{modelLabel(m.displayName)}</span>{isNewModel(m.id) && <BadgeTag badge={{ text: "NEW", tone: "new" }} />}<span aria-hidden="true">›</span>
+            {label}<span aria-hidden="true">›</span>
           </Link>
         );
       })}
@@ -223,12 +232,7 @@ function SidebarInner() {
 
   const [models, setModels] = useState<SidebarModel[]>([]);
   useEffect(() => {
-    fetch("/api/models")
-      .then((r) => (r.ok ? r.json() : { models: [] }))
-      .then((j: { models?: { id: string; displayName?: string; modality: string }[] }) =>
-        setModels((j.models ?? []).map((m) => ({ id: m.id, displayName: m.displayName || m.id, modality: m.modality })))
-      )
-      .catch(() => {});
+    fetchPublicCatalog().then(setModels).catch(() => {});
   }, []);
 
   // Only one flyout open at a time; a short close delay lets the mouse

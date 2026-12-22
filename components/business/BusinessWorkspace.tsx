@@ -1,4 +1,5 @@
 "use client";
+import { isNewModel, newestFirst } from "@/lib/modelNew";
 import { promptReviewCopy } from "@/lib/i18n/businessPromptReview";
 import BusinessSandBatch from "./BusinessSandBatch";
 import { sandBatchCopy } from "@/lib/i18n/sandBatch";
@@ -138,7 +139,7 @@ export default function BusinessWorkspace() {
   const keyLock = useRef(false);
   const unresolvedRequest = useRef<SubmissionReceipt | null>(null);
   const selectionContext = useRef<string | null>(null);
-  const selectedModels = models.filter(model => model.modality === kind);
+  const selectedModels = newestFirst(models.filter(model => model.modality === kind));
   const selected = selectBusinessModel(models, kind, modelId);
   const showWanVideos = tab === "create" && (selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan" || selected?.dedicatedVideo?.family === "magi2");
   const promptLimit = selected?.dedicatedVideo?.cjkPromptMaxChars && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(prompt) ? selected.dedicatedVideo.cjkPromptMaxChars : selected?.promptMaxChars ?? 12000;
@@ -895,7 +896,7 @@ export default function BusinessWorkspace() {
             {!modelsLoading && !selectedModels.length && <button className={styles.small} type="button" onClick={loadModels}>{t.refresh}</button>}
             {!modelsLoading && modelId && !selected && <p className={styles.warning} role="alert">{s.modelUnavailable}</p>}
             <div className={studio.coreControls}>
-            <label className={styles.field}>{t.model}<select required value={selected?.id ?? ""} onChange={e => chooseModel(e.target.value)} disabled={modelsLoading || !selectedModels.length}>{!selected && <option value="" disabled>{modelId ? s.modelUnavailable : t.emptyModels}</option>}{selectedModels.map(model => <option key={model.id} value={model.id}>{model.displayName}{model.nsfw ? ` · ${t.nsfw}` : ""}</option>)}</select></label>
+            <label className={styles.field}>{t.model}<select required value={selected?.id ?? ""} onChange={e => chooseModel(e.target.value)} disabled={modelsLoading || !selectedModels.length}>{!selected && <option value="" disabled>{modelId ? s.modelUnavailable : t.emptyModels}</option>}{selectedModels.map(model => <option key={model.id} value={model.id}>{model.displayName}{isNewModel(model.id, selectedModels) ? " · NEW" : ""}{model.nsfw ? ` · ${t.nsfw}` : ""}</option>)}</select></label>
             <div className={styles.settings}>{kind === "image" && selected?.zImage ? <>
               <label className={styles.field}>{operations.imageWidth}<input type="number" inputMode="numeric" min={selected.zImage.minDimension} max={selected.zImage.maxDimension} step={1} value={zWidth} required onChange={e => setSize(`${e.target.value}x${zHeight}`)} /></label>
               <label className={styles.field}>{operations.imageHeight}<input type="number" inputMode="numeric" min={selected.zImage.minDimension} max={selected.zImage.maxDimension} step={1} value={zHeight} required onChange={e => setSize(`${zWidth}x${e.target.value}`)} /></label>

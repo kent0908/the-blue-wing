@@ -1,5 +1,6 @@
 "use client";
 
+import { isNewModel, newestFirst } from "@/lib/modelNew";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { IconImage, IconVideo, IconChat, IconHistory, IconWing, IconAssets, IconApps, IconCanvas } from "@/components/Icons";
@@ -39,7 +40,7 @@ export default function BusinessStudioNav({ copy, business, approved, keyConfigu
   const locale = useLocale(), operations = businessOperationsCopy(locale), workflows = businessWorkflowsCopy(locale);
   const [search, setSearch] = useState("");
   const searchId = useId();
-  const available = models.filter(model => model.modality === kind);
+  const available = newestFirst(models.filter(model => model.modality === kind));
   const query = search.trim().toLocaleLowerCase();
   const filtered = available.filter(model => !query || `${model.id} ${model.displayName}`.toLocaleLowerCase().includes(query));
   const chooseKind = (next: BusinessKind) => { setSearch(""); onKind(next); };
@@ -49,7 +50,7 @@ export default function BusinessStudioNav({ copy, business, approved, keyConfigu
       <div className={styles.searchBox}><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5" /><path d="m12.3 12.3 4 4" /></svg><input id={searchId} type="search" value={search} placeholder={copy.modelSearch} onChange={event => setSearch(event.target.value)} autoComplete="off" /></div>
       <div className={styles.modelList} aria-busy={modelsLoading}>
         {modelsLoading ? <p className={styles.navEmpty} role="status">{business.loading}</p> : filtered.length ? filtered.map(model => <button type="button" key={model.id} className={styles.modelButton} aria-pressed={tab === "create" && selectedId === model.id} onClick={() => onModel(model.id)} title={model.displayName}>
-          <ModelLogo id={model.id} size={25} /><span className={styles.modelName}>{model.displayName}{model.nsfw ? <span className={styles.adultBadge}>{business.nsfw}</span> : null}</span><span className={styles.modelDot} aria-hidden="true" />
+          <ModelLogo id={model.id} size={25} /><span className={styles.modelName}>{model.displayName}{isNewModel(model.id, available) && <small className="ms-2 text-[10px] text-[#7ff0cd]">NEW</small>}{model.nsfw ? <span className={styles.adultBadge}>{business.nsfw}</span> : null}</span><span className={styles.modelDot} aria-hidden="true" />
         </button>) : <p className={styles.navEmpty}>{query ? copy.noResults : copy.noModels}</p>}
       </div>
     </> : <p className={styles.navEmpty}>{approved ? copy.keyNotConnected : copy.approvalNeeded}</p>}

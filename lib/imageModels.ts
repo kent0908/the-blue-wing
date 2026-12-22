@@ -263,7 +263,7 @@ export const IMAGE_MODELS: ImageModel[] = [
     name: "GPT image 2.5 sunburst",
     family: "gpt-image",
     price: k("$0.04 / 張"),
-    blurb: k("OpenAI 最新一代生圖，品質檔位、透明背景與參考圖編修都支援。生成較慢（常超過 60 秒）。"),
+    blurb: k("支援品質檔位、透明背景與參考圖編修。生成時間常超過 60 秒。"),
     tags: ["VISION", "IMAGE GENERATION"],
     controls: GPT_IMAGE_CONTROLS,
     slow: true,

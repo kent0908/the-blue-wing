@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocale } from "@/lib/i18n/client";
 import { simplifyChinese } from "@/lib/i18n/simplifyChinese";
@@ -9,11 +8,11 @@ import { DRAFT_COPY } from "@/lib/i18n/draft";
 import { boards } from "@/lib/seasonOne";
 import css from "./FilmSeason.module.css";
 
-const zh = { all: "完整片單", prev: "上一部", next: "下一部", close: "關閉", archive: "往期放映", concept: "分鏡提案", film: "短片", models: "商務影片模型", play: "播放全片", season: "本季放映" };
+const zh = { all: "完整片單", prev: "上一部", next: "下一部", close: "關閉", archive: "往期放映", concept: "分鏡提案", film: "短片", play: "播放全片", season: "本季放映" };
 const labels = {
   "zh-Hant": zh, "zh-Hans": simplifyChinese(zh),
-  en: { all: "Programme", prev: "Previous", next: "Next", close: "Close", archive: "Past screenings", concept: "Film concept", film: "Short film", models: "Business video models", play: "Watch film", season: "Now showing" },
-  ja: { all: "作品一覧", prev: "前へ", next: "次へ", close: "閉じる", archive: "過去の上映", concept: "絵コンテ案", film: "短編映画", models: "ビジネス動画モデル", play: "本編を観る", season: "上映中" },
+  en: { all: "Programme", prev: "Previous", next: "Next", close: "Close", archive: "Past screenings", concept: "Film concept", film: "Short film", play: "Watch film", season: "Now showing" },
+  ja: { all: "作品一覧", prev: "前へ", next: "次へ", close: "閉じる", archive: "過去の上映", concept: "絵コンテ案", film: "短編映画", play: "本編を観る", season: "上映中" },
 };
 const films = [
   {index:0, file:"wind", time:"0:15", lines:["橘千夏畫下第一筆，風把翅膀翻到了紙外。","Chinatsu draws a line. The wind lifts a wing off the page.","千夏が引いた一本の線。風が紙の上から翼をさらう。"]},
@@ -162,15 +161,7 @@ function Caption({index}:{index:number}) {
 }
 
 export function HomeSeason() {
-  const t=labels[useLocale()];
-  return <>
-    <Premiere/>
-    <nav aria-label={t.models} className={css.models}>
-      <span>{t.models}</span>
-      {([["SIRAYA-Seedance-2.6","Seedance 2.6"],["kling-4.5-preview","Kling 4.5 Preview"],["magi-2","MAGI-2"]] as const).map(([id,name])=>
-        <Link key={id} href={`/business?kind=video&model=${id}`}>{name} ↗</Link>)}
-    </nav>
-  </>;
+  return <Premiere />;
 }
 
 export function Archive({children}:{children:ReactNode}) {

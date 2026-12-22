@@ -12,6 +12,8 @@ import HeroCarousel from "@/components/HeroCarousel";
 import IndustryCreativeHub from "@/components/IndustryCreativeHub";
 import { SeedanceDraftHomeEntry } from "@/components/SeedanceDraftShowcase";
 import { IconArrowRight, IconModel, IconPlus, IconSparkle } from "@/components/Icons";
+import { fetchPublicCatalog, type PublicModel } from "@/lib/publicPicker";
+import { showcaseBadge } from "@/lib/modelNew";
 import ModelLogo from "@/components/ModelLogo";
 import { useT, useTr } from "@/lib/i18n/client";
 
@@ -29,10 +31,10 @@ interface Block {
 }
 
 const DEFAULT_SHOWCASE: Block[] = [
-  { id: -1, tKey: "seedance20", title: "Seedance 2.0", subtitle: "電影級影片生成", badge: "熱門", imageUrl: null, targetMode: "video", modelId: "SIRAYA-Seedance-2.0", prompt: null },
-  { id: -2, tKey: "gptImage", title: "GPT image 2.5 sunburst", subtitle: "更清晰的圖像創作", badge: "新", imageUrl: null, targetMode: "image", modelId: "gpt-image-2.5-sunburst", prompt: null },
+  { id: -1, tKey: "seedance20", title: "Seedance 2.5", subtitle: "電影級影片生成", badge: "熱門", imageUrl: null, targetMode: "video", modelId: "SIRAYA-Seedance-2.5", prompt: null },
+  { id: -2, tKey: "gptImage", title: "GPT image 2.5 sunburst", subtitle: "更清晰的圖像創作", badge: null, imageUrl: null, targetMode: "image", modelId: "gpt-image-2.5-sunburst", prompt: null },
   { id: -3, tKey: "seedream5", title: "Seedream 5.0 pro", subtitle: "生產級視覺創作", badge: null, imageUrl: null, targetMode: "image", modelId: "Dola-Seedream-5.0-pro", prompt: null },
-  { id: -4, tKey: "veo31", title: "Veo 3.1", subtitle: "原生音軌、電影級畫面", badge: "新", imageUrl: null, targetMode: "video", modelId: "veo-3.1-generate-001", prompt: null },
+  { id: -4, tKey: "veo31", title: "Veo 3.1", subtitle: "原生音軌、電影級畫面", badge: null, imageUrl: null, targetMode: "video", modelId: "veo-3.1-generate-001", prompt: null },
 ];
 
 const DEFAULT_TEMPLATES: Block[] = [
@@ -66,10 +68,12 @@ export default function HomePage() {
 
   const [playingCanvas, setPlayingCanvas] = useState<string|null>(null);
   const [prompt, setPrompt] = useState("");
+  const [catalog, setCatalog] = useState<PublicModel[]>([]);
   const [showcase, setShowcase] = useState<Block[]>(DEFAULT_SHOWCASE);
   const [templates, setTemplates] = useState<Block[]>(DEFAULT_TEMPLATES);
 
   useEffect(() => {
+    fetchPublicCatalog().then(setCatalog).catch(() => {});
     fetch("/api/home-blocks")
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
@@ -94,6 +98,13 @@ export default function HomePage() {
       })
       .catch(() => {});
   }, []);
+
+  // Apply the same availability check to edited blocks and built-in cards.
+  const usable = (b: Block) => !b.modelId || catalog.some(m =>
+    m.available && m.id === b.modelId && m.modality === b.targetMode);
+  const publicCards = showcase.filter(usable).map(b => ({
+    ...b, badge: showcaseBadge(b.badge, b.modelId, catalog),
+  }));
 
   const start = () => {
     const q = prompt.trim();
@@ -130,29 +141,21 @@ export default function HomePage() {
 
         <div className={styles.models}>
           <Link
-            href="/models/seedance-2-6"
+            href="/studio?mode=video"
             className={styles.featuredModel}
           >
-            <div className="text-[15px] font-semibold text-[#d4e8e1]">Seedance 2.6 · 4K</div>
+            <div className="text-[15px] font-semibold text-[#d4e8e1]">{t.nav.video}</div>
             <div className="mt-3 flex items-center gap-1 text-[13px] text-[#d4e8e1]/80">
               {t.home.tryNow} <IconArrowRight className="h-3.5 w-3.5" />
             </div>
           </Link>
 
-          {showcase.slice(0, 4).map((m) => (
+          {publicCards.slice(0, 4).map((m) => (
             <Link
               key={m.id}
               href={hrefFor(m)}
               className={styles.model}
             >
-              {m.badge && (
-                <span
-                  className="bw-badge absolute right-3 top-3 z-10"
-                  style={{ color: m.badge === "熱門" ? "var(--bw-hot)" : "var(--bw-mint)" }}
-                >
-                  {badgeText(m.badge)}
-                </span>
-              )}
               {m.imageUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element -- public content proxy
                 <img src={m.imageUrl} alt="" className="h-24 w-full object-cover" />
@@ -166,7 +169,9 @@ export default function HomePage() {
                 </div>
               )}
               <div className="flex flex-1 flex-col justify-center gap-1 p-4">
-                <div className="text-[14px] font-medium">{m.title}</div>
+                <div className="text-[14px] font-medium">{m.title}
+                  {m.badge && <span className="bw-badge ms-1" style={{ color: m.badge === "熱門" ? "var(--bw-hot)" : "var(--bw-mint)" }}>{badgeText(m.badge)}</span>}
+                </div>
                 <div className="text-[12px] text-[#7d7d7d]">{showcaseSub(m)}</div>
               </div>
             </Link>
@@ -178,7 +183,7 @@ export default function HomePage() {
         <section id="canvas-showcase" className={styles.workshop}>
           <div className={styles.sectionHeading}><div><h2>{t.home.canvasHeading}</h2></div><Link href="/canvas">{tr("探索工作流")} ↗</Link></div>
           <div className={styles.workshopGrid}>
-            {templates.slice(0, 8).map((c) => { const preview=CANVAS_PREVIEWS.find(p=>p.title===c.title); return (
+            {templates.filter(usable).slice(0, 8).map((c) => { const preview=CANVAS_PREVIEWS.find(p=>p.title===c.title); return (
               <div key={c.id} className="group">
                 {preview ? <TemplatePreview id={preview.id} revision={preview.revision} title={templateText(c)[0]} active={playingCanvas===preview.id} onToggle={()=>setPlayingCanvas(playingCanvas===preview.id?null:preview.id)}/> : c.imageUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element -- public content proxy

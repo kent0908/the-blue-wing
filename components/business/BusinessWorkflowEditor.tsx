@@ -1,5 +1,6 @@
 "use client";
 
+import { isNewModel, newestFirst } from "@/lib/modelNew";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -25,7 +26,7 @@ function NodeFields({ node, models, onChange, hidePrompt = false }: { node: Canv
   const t = businessWorkflowsCopy(useLocale());
   const [picking, setPicking] = useState(false);
   const items = (node.data.businessItems ?? []) as BusinessCanvasImageItem[];
-  const choices = models.filter(model => model.modality === node.type);
+  const choices = newestFirst(models.filter(model => model.modality === node.type));
   const selected = choices.find(model => model.id === node.data.model);
   const audioAvailable = !selected?.nativeAudioResolutions?.length || selected.nativeAudioResolutions.includes(String(node.data.resolution ?? selected.resolutions?.[0]));
   const promptLimit = selected?.dedicatedVideo?.cjkPromptMaxChars && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(String(node.data.prompt ?? "")) ? selected.dedicatedVideo.cjkPromptMaxChars : selected?.promptMaxChars ?? 12000;
@@ -74,7 +75,7 @@ function NodeFields({ node, models, onChange, hidePrompt = false }: { node: Canv
         generate_audio: !!model.nativeAudioOnly,
         mode: firstFrame ? "image-to-video" : "freestyle",
       });
-    }}><option value="" disabled>{t.model}</option>{choices.map(model => <option key={model.id} value={model.id}>{model.displayName}</option>)}</select>)}
+    }}><option value="" disabled>{t.model}</option>{choices.map(model => <option key={model.id} value={model.id}>{model.displayName}{isNewModel(model.id, choices) ? " · NEW" : ""}</option>)}</select>)}
     {!selected && <p role="alert">{t.unavailableModel}</p>}
     {!hidePrompt && field(t.prompt, <textarea rows={4} maxLength={promptLimit} placeholder={t.promptHint} value={String(node.data.prompt ?? "")} onChange={event => onChange({ prompt: event.target.value })} />)}
     {node.type === "image" && selected?.sizes?.length ? field(t.size, <select value={String(node.data.size ?? selected.sizes[0])} onChange={event => onChange({ size: event.target.value })}>{selected.sizes.map(size => <option key={size}>{size}</option>)}</select>) : null}

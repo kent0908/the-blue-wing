@@ -6,6 +6,7 @@
 .frame[data-sheet="5"] img{width:max(100cqw,177.8cqh);transform:translate(-50%,-50%)}
 
 .cover,.home{color:#faf9f6;min-width:0}
+.home{margin-bottom:clamp(20px,3vw,42px)}
 .cover{max-width:1920px;margin:auto}
 .cover .row,.cover .folio{margin-inline:4vw}
 .main,.tile,.screen,.thumb{position:relative;overflow:hidden;display:block;width:100%}
@@ -24,7 +25,7 @@
 .headline button{display:flex;align-items:center;gap:10px}
 .pause{position:absolute;bottom:6%;right:4%;z-index:1;color:white;background:#07112580;border:1px solid #ffffff98;width:46px;border-radius:50%}
 .pause:hover,.pause:focus-visible{background:#071125}
-.folio,.models,.bottom,.top,.arrows,.caption{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.folio,.bottom,.top,.arrows,.caption{display:flex;align-items:center;justify-content:space-between;gap:18px}
 .folio{margin:14px 0 8px;font-size:18px;font-weight:600}
 .folio i{font:italic 16px Georgia,serif;color:#a7b6cc}
 .folio button{color:#c7d6e9}
@@ -37,10 +38,7 @@
 .row button[aria-pressed=true] .thumb:after{content:"";position:absolute;bottom:0;left:0;right:0;height:3px;background:#afd9ff}
 .thumb small{position:absolute;bottom:7px;right:7px;color:white;background:#060d17b3;padding:1px 5px;font:12px/1.5 monospace}
 .name{display:block;padding-top:9px;font-size:clamp(14px,1.05vw,18px);line-height:1.4}
-.models{justify-content:flex-start;flex-wrap:wrap;gap:4px 32px;margin:20px 0 26px}
-.models span{color:#aaa;font-size:14px}
-.models a{font-size:16px;line-height:44px;font-weight:600}
-.models a:hover,.headline button:hover,.folio button:hover{text-decoration:underline;text-underline-offset:6px}
+.headline button:hover,.folio button:hover{text-decoration:underline;text-underline-offset:6px}
 .tile{height:100%;color:white;text-align:left}
 .caption{inset:auto 0 0;padding:64px 22px 18px;font-size:clamp(15px,1.25vw,22px);font-weight:600;background:linear-gradient(transparent,#010811e6)}
 .caption small{display:block;font-size:12px;font-weight:500;line-height:1.8}
@@ -87,13 +85,9 @@
   .list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:8px 12px 16px}
   .thumb{aspect-ratio:1.65}
   .name{font-size:14px;padding-top:6px}
-  .models{margin:12px 0 18px}
   .bottom{display:grid;gap:8px;padding:12px 14px}
   .bottom small{display:block;margin:4px 0}
   .arrows{justify-content:space-between}
-  .models{gap:0 15px}
-  .models span{width:100%}
-  .models a{font-size:14px}
   .caption{padding:34px 12px 12px}
 }
 @media(max-height:530px) and (orientation:landscape){

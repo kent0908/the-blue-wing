@@ -35,7 +35,7 @@ import { validateGraph } from "@/lib/canvas/validation";
 import { canvasNodeCredits, canvasRunCredits } from "@/lib/canvas/cost";
 import type { RateCardEntry } from "@/lib/pricing";
 import { IMAGE_MODELS, sizeOptionsFor } from "@/lib/imageModels";
-import { isNewModel } from "@/lib/modelNew";
+import { isNewModel, newestFirst } from "@/lib/modelNew";
 import { videoResolutionsForModel, normalizeVideoResolution, videoConstraintFor } from "@/lib/videoModels";
 import { useLocale, useTr } from "@/lib/i18n/client";
 import { canvasConnectionsCopy } from "@/lib/i18n/canvasConnections";
@@ -1043,9 +1043,9 @@ function NodeCard({
           <>
             <select value={String(node.data.model ?? "")} onChange={(e) => onDataChange({ model: e.target.value, size: sizeOptionsFor(e.target.value)[0] })} className={fieldCls}>
               {/nsfw/i.test(String(node.data.model ?? "")) && <option value={String(node.data.model)} disabled>{tr("請重新選擇模型")}</option>}
-              {IMAGE_MODELS.filter((m) => !/nsfw/i.test(m.id)).map((m) => (
+              {newestFirst(IMAGE_MODELS.filter((m) => !/nsfw/i.test(m.id))).map((m) => (
                 <option key={m.id} value={m.id}>
-                  {modelLabel(m.name)}{isNewModel(m.id) ? " · NEW" : ""}
+                  {modelLabel(m.name)}{isNewModel(m.id, IMAGE_MODELS) ? " · NEW" : ""}
                 </option>
               ))}
             </select>
@@ -1082,9 +1082,9 @@ function NodeCard({
             <select value={String(node.data.model ?? "")} onChange={(e) => { const next = videoConstraintFor(e.target.value); onDataChange({ model: e.target.value, resolution: normalizeVideoResolution(e.target.value, String(node.data.resolution ?? "480p")), seconds: Math.max(next.minSeconds, Math.min(currentSeconds, next.maxSeconds)) }); }} className={fieldCls}>
               {/nsfw/i.test(String(node.data.model ?? "")) && <option value={String(node.data.model)} disabled>{tr("請重新選擇模型")}</option>}
               {videoModels.length === 0 && <option value="">{tr("載入中…")}</option>}
-              {videoModels.map((m) => (
+              {newestFirst(videoModels).map((m) => (
                 <option key={m.id} value={m.id}>
-                  {modelLabel(m.name)}
+                  {modelLabel(m.name)}{isNewModel(m.id, videoModels) ? " · NEW" : ""}
                 </option>
               ))}
             </select>
