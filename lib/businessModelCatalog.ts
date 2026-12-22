@@ -19,7 +19,7 @@ function category(id: string): BusinessCatalogCategory {
   if (/embedding/i.test(id)) return "embedding";
   if (/(?:^|-)(?:asr|tts)(?:-|$)/i.test(id)) return "audio";
   if (/avatar|lip-sync|face-recognition/i.test(id)) return "avatar";
-  if (/seedream|gpt-image|gemini.*-image/i.test(id)) return "image";
+  if (/seedream|gpt-image|kling-image|nano-banana|gemini.*-image/i.test(id)) return "image";
   if (/^magi-2$|seedance|wan\d|happywan|happyhorse|kling|veo|sora|hailuo|runway/i.test(id)) return "video";
   const canonical = id.replace(/^(?:(?:NSFW|SIRAYA|uncensored|FW|Dola|ByteDance)-)+/i, "");
   if (/^(?:gpt-\d|claude-(?:opus|sonnet|haiku|fable)-|gemini-\d|deepseek-(?:v|r)\d|grok-\d|glm-\d|qwen\d|kimi-k\d|minimax-m\d|seed-(?:\d|sc))/i.test(canonical)) return "text";
@@ -68,7 +68,7 @@ export function buildBusinessModelCatalog(raw: unknown) {
     if (dedicatedVideo && dedicatedVideo.capability !== "video-edit") {
       models.push({ ...common, displayName: wan3?.label ?? common.displayName, modality: "video", supportsReferences: dedicatedVideo.maxReferenceImages > 0,
         resolutions: [...dedicatedVideo.resolutions], minSeconds: dedicatedVideo.minSeconds, maxSeconds: dedicatedVideo.maxSeconds,
-        defaultSeconds: dedicatedVideo.defaultSeconds, nativeAudioOnly: dedicatedVideo.family === "kling4.5",
+        defaultSeconds: dedicatedVideo.defaultSeconds, nativeAudioOnly: dedicatedVideo.family === "kling4.5" || dedicatedVideo.family === "omni",
         ...(dedicatedVideo.secondsOptions ? { secondsOptions: dedicatedVideo.secondsOptions } : {}),
         aspectRatios: [...dedicatedVideo.aspectRatios], supportsAudio: dedicatedVideo.supportsAudio,
         maxReferenceImages: dedicatedVideo.maxReferenceImages, promptMaxChars: dedicatedVideo.promptMaxChars, dedicatedVideo }); continue;

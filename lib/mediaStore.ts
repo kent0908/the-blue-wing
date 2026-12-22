@@ -21,6 +21,18 @@
 import { put } from "@vercel/blob";
 import { blobConfigured } from "./assets";
 
+/** A provider-only stream cannot be delivered by exposing a private upstream URL. */
+export async function storeStudioVideo(response: Response, userId: number) {
+  if (!response.ok || !response.body || !/^video\/mp4(?:;|$)/i.test(response.headers.get("content-type") ?? "")) {
+    await response.body?.cancel();
+    return null;
+  }
+  const blob = await put(`generations/${userId}/video-${Date.now()}.mp4`, response.body, {
+    access: "private", multipart: true, contentType: "video/mp4", addRandomSuffix: true,
+  });
+  return `/api/media/${blob.pathname}`;
+}
+
 const DATA_URL_RE = /^data:([^;,]+)(?:;charset=[^;,]+)?;base64,([\s\S]+)$/;
 
 export async function persistGeneratedMedia(

@@ -1,13 +1,14 @@
 import { recordProviderReceipt } from "@/lib/crm";
 import { NextRequest, NextResponse } from "next/server";
 import { raiseAlert } from "@/lib/alerts";
-import { getVideoStatus } from "@/lib/siraya";
+import { studioVideo } from "@/lib/studioVideo";
+import { getVideoStatus, getStudioVideoContent, SirayaApiError } from "@/lib/siraya";
 import { errorResponse } from "@/lib/errors";
 import { requireUser } from "@/lib/apiauth";
 import { sql } from "@/lib/db";
 import { refundCharge, settleRetailReceipt } from "@/lib/creditTransactions";
 import { recordGeneration } from "@/lib/generations";
-import { persistGeneratedMedia } from "@/lib/mediaStore";
+import { persistGeneratedMedia, storeStudioVideo } from "@/lib/mediaStore";
 import { getOwnedDraftForJob, publicDraft, saveDraftReceipt } from "@/lib/seedanceDraft";
 import { SEEDANCE_DRAFT_MODEL } from "@/lib/seedanceDraftRules";
 
@@ -37,7 +38,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       return NextResponse.json({ error: { message: "無效的任務編號" } }, { status: 400 });
     }
     const { rows: owned } = await sql`
-      select id from credit_ledger
+      select id, retail_meter->'tariff'->>'id' as model from credit_ledger
       where user_id = ${user.id} and reason = 'video' and ref = ${id} and delta < 0
       limit 1
     `;
@@ -59,9 +60,20 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     }
     const json = await getVideoStatus(id);
     if (["completed", "failed", "succeeded"].includes(String(json?.status))) await recordProviderReceipt(user.id, String(owned[0].id), json);
-    const rawUrl = json?.output_url ?? json?.data?.[0]?.url ?? null;
+    let rawUrl = json?.output_url ?? json?.data?.[0]?.url ?? null;
     let status = json?.status ?? (rawUrl ? "completed" : "processing");
     if (status === "succeeded") status = "completed";
+    // Only the owner of this charge can retrieve its private content. Never send
+    // a token to a URL from the browser or from the provider's JSON response.
+    if (status === "completed" && studioVideo(owned[0].model) &&
+        (!rawUrl || rawUrl === `https://llm.siraya.ai/v1/videos/${id}/content`)) {
+      try { rawUrl = await storeStudioVideo(await getStudioVideoContent(id), user.id); }
+      catch (err) {
+        // A transient fetch or storage outage is not a failed generation.
+        if (!(err instanceof SirayaApiError) || ![404,410].includes(err.status)) throw err;
+        rawUrl = null;
+      }
+    }
     let url = rawUrl;
 
     // Real case (ledger #520, 2026-09-14, Veo 3.1 4K): SIRAYA reported
@@ -87,13 +99,13 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       if (already[0]?.url) {
         url = already[0].url;
       } else {
-        url = await persistGeneratedMedia(rawUrl, { userId: user.id, kind: "video" });
+        url = rawUrl.startsWith(`/api/media/generations/${user.id}/`) ? rawUrl : await persistGeneratedMedia(rawUrl, { userId: user.id, kind: "video" });
       }
 
       // The submit route only knows the url for synchronous providers; async
       // jobs are recorded here instead, the first time a poll sees "completed"
       // (recordGeneration dedupes on ref, so repeat polls are harmless).
-      const model = linkedDraft ? SEEDANCE_DRAFT_MODEL : req.nextUrl.searchParams.get("model");
+      const model = linkedDraft ? SEEDANCE_DRAFT_MODEL : owned[0].model ?? req.nextUrl.searchParams.get("model");
       const prompt = linkedDraft ? linkedDraft.prompt : req.nextUrl.searchParams.get("prompt");
       if (model && prompt) {
         // elapsed = from the moment the job was charged (its ledger row) to now

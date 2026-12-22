@@ -52,7 +52,7 @@ export function modelLabel(value: string | null | undefined): string {
     .replace(/\s{2,}/g, " ")
     .trim();
   if (!clean) return "模型";
-  if (clean.toLowerCase() === "kling-4.5-preview") return "Kling 4.5 Preview";
+  if (/^kling[- ]4\.5[- ]preview$/i.test(clean)) return "Kling 4.5 Preview";
   if (clean.toLowerCase() === "magi-2") return "MAGI-2";
   const happyWan = /^happywan([- ]prime)?([- ]spicy)?$/i.exec(clean);
   if (happyWan) return "HappyWan" + (happyWan[1] ? " Prime" : "") + (happyWan[2] ? " Spicy" : "");

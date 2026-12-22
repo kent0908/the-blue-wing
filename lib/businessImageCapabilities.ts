@@ -8,7 +8,7 @@ export interface BusinessImageControl {
   options?: string[]; min?: number; max?: number;
 }
 export interface BusinessImageCapability {
-  family: "gpt-image" | "gemini" | "seedream";
+  family: "kling" | "gpt-image" | "gemini" | "seedream";
   sizes: string[];
   maxImageCount: number;
   maxReferenceImages: number;
@@ -23,16 +23,20 @@ const seedream4k = ["4096x4096", "3520x4704", "4704x3520", "5504x3040", "3040x55
 function normalized(id: string): string { return id.toLowerCase().replace(/^(?:(?:nsfw|siraya|bytedance|dola)-)+/, ""); }
 export function getBusinessImageCapability(id: string): BusinessImageCapability | undefined {
   const model = normalized(id);
+  if (/^kling-image-4\.0(?:-long)?$/.test(id)) return {
+    family: "kling", sizes: id.endsWith("-long") ? ["1K","2K"] : ["2K","4K"],
+    maxImageCount: 1, maxReferenceImages: 4, controls: [], qualityOptions: [],
+  };
   // Live SIRAYA grants observed 2026-11-21; keep the single-image contract.
   if (model === "seedream-5.5") {
     return { family: "seedream", sizes: [...seedream2k, ...seedream4k, "2K", "4K"],
       maxImageCount: 1, maxReferenceImages: 10, promptMaxChars: 4000, controls: [], qualityOptions: [] };
   }
-  if (/^gpt-image-(?:2|2\.5-(?:flare|sunburst))$/.test(model)) {
+  if (/^gpt-image-(?:2|2\.[56]-(?:flare|sunburst))$/.test(model)) {
     const qualityOptions = ["auto", "low", "medium", "high", ...(/2\.5/.test(model) ? ["xhigh", "max"] : [])];
     return { family: "gpt-image", sizes: ["1024x1024", "1536x1024", "1024x1536", "2048x1152", "1152x2048", "3840x2160", "2160x3840", "auto"], maxImageCount: 10, maxReferenceImages: 16, controls: [{ key: "quality", kind: "select", options: qualityOptions }], qualityOptions };
   }
-  if (id.toLowerCase() === "gemini-nano-banana-2.1") {
+  if (/^gemini-nano-banana-(?:2\.1|3)$/i.test(id)) {
     return {
       family: "gemini",
       sizes: [

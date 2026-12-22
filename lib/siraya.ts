@@ -288,6 +288,15 @@ export interface ImageGenerationRequest {
 
 /** POST /images/generations */
 export async function createImage(body: ImageGenerationRequest, credentials?: SirayaCredentials) {
+  if (/^kling-image-4\.0(?:-long)?$/.test(body.model)) {
+    const long = body.model.endsWith("-long");
+    const res = await sirayaFetch("/images/generations", { method: "POST", body: JSON.stringify({
+      model: body.model, prompt: body.prompt, n: 1, image: body.image,
+      resolution: (body.size ?? (long ? "1K" : "2K")).toLowerCase(),
+      ...(long ? {skill: "webpage"} : {aspect_ratio: "1:1"}),
+    }) }, credentials);
+    return res.json();
+  }
   // GPT reference inputs use edits; generations does not accept image inputs.
   if (/^(?:(?:SIRAYA|NSFW)-)*gpt-image-/i.test(body.model) && body.image) {
     const { image, ...settings } = body;
@@ -402,6 +411,12 @@ export interface VideoGenerationRequest {
   extra_body?: Record<string, unknown>;
 }
 
+/** Fixed-duration retail requests already reconstructed by the reviewed adapter. */
+export async function createStudioVideo(payload: Record<string, unknown>) {
+  const res = await sirayaFetch("/videos/generations", { method: "POST", body: JSON.stringify(payload) });
+  return res.json();
+}
+
 /** POST /videos/generations */
 export async function createVideo(body: VideoGenerationRequest, credentials?: SirayaCredentials) {
   const res = await sirayaFetch("/videos/generations", {
@@ -426,7 +441,14 @@ export async function createVideoFromDraft(body: ReturnType<typeof import("./see
   return res.json();
 }
 
-/** GET /videos/{id} — poll for async video job status. */
+/** Authenticated download for an owner-checked, completed job. */
+export async function getStudioVideoContent(id: string) {
+  if (!/^[a-zA-Z0-9_-]{1,2000}$/.test(id)) throw new Error("Invalid video ID");
+  return sirayaFetch(`/videos/${id}/content`, {
+    method: "GET", redirect: "error", signal: AbortSignal.timeout(120_000),
+  });
+}
+
 export async function getVideoStatus(id: string, credentials?: SirayaCredentials) {
   const res = await sirayaFetch(`/videos/${encodeURIComponent(id)}`, { method: "GET" }, credentials);
   return res.json();

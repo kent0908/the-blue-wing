@@ -10,7 +10,7 @@
  */
 export type BusinessDedicatedVideoMode = "freestyle" | "text-to-video" | "image-to-video" | "first-last-frame" | "subject-reference" | "video-edit" | "video-extend";
 export interface BusinessDedicatedVideoCapability {
-  family: "wan2.2" | "wan2.7" | "wan3.0" | "happyhorse" | "happywan" | "kling4.5" | "magi2";
+  family: "wan2.2" | "wan2.7" | "wan3.0" | "happyhorse" | "happywan" | "kling4.5" | "magi2" | "omni";
   capability: "text-to-video" | "image-to-video" | "subject-reference" | "video-edit";
   resolutions: string[];
   minSeconds: number;
@@ -45,6 +45,13 @@ export function isHappyWanModel(id: string) {
 export function getBusinessDedicatedVideoCapability(model: string | null | undefined): BusinessDedicatedVideoCapability | undefined {
   const id = model ?? "";
   // SIRAYA text-to-video/kling and text-to-video/magi-2, 2026-12-21.
+  if (id === "gemini-omni-1.1-flash-preview") return {
+    family: "omni", capability: "text-to-video", resolutions: ["720p","1080p","4k"], defaultResolution: "720p",
+    minSeconds: 3, maxSeconds: 10, defaultSeconds: 10, sourceDuration: false, aspectRatioFromSource: false,
+    aspectRatios: ["16:9","9:16"], supportsAudio: true, promptMaxChars: 12000,
+    maxReferenceImages: 10, maxReferenceVideos: 0, maxReferenceAudio: 0,
+    modes: ["text-to-video", "image-to-video", "first-last-frame", "subject-reference"],
+  };
   if (id === "kling-4.5-preview" || id === "magi-2") {
     const magi = id === "magi-2";
     return {
@@ -184,7 +191,7 @@ export function assertBusinessDedicatedVideoReferences(caps: BusinessDedicatedVi
 export function buildBusinessDedicatedVideoPayload(parameters: Record<string, unknown>, refs: readonly ResolvedBusinessDedicatedVideoReference[]): Record<string, unknown> {
   const caps = getBusinessDedicatedVideoCapability(typeof parameters.model === "string" ? parameters.model : undefined);
   if (!caps) bad();
-  if (caps.family === "happywan" || caps.family === "magi2" || caps.family === "kling4.5") return buildFrameVideo(parameters, refs, caps);
+  if (caps.family === "happywan" || caps.family === "magi2" || caps.family === "kling4.5" || caps.family === "omni") return buildFrameVideo(parameters, refs, caps);
   const wan = caps.family === "wan2.7";
   const wan22 = caps.family === "wan2.2";
   const editing = caps.capability === "video-edit";
@@ -245,11 +252,12 @@ export function buildBusinessDedicatedVideoPayload(parameters: Record<string, un
 }
 
 function buildFrameVideo(p: Record<string, unknown>, refs: readonly ResolvedBusinessDedicatedVideoReference[], caps: BusinessDedicatedVideoCapability): Record<string, unknown> {
+  const omni = caps.family === "omni";
   const magi = caps.family === "magi2", kling = caps.family === "kling4.5";
   const allowed = ["model", "mode", "prompt", "seconds", "resolution", "aspect_ratio", "generate_audio"];
   if (magi) allowed.push("seed", "prompt_extend");
-  else if (!kling) allowed.push("watermark");
-  if (kling && p.generate_audio === false) bad();
+  else if (!kling && !omni) allowed.push("watermark");
+  if ((kling || omni) && p.generate_audio === false) bad();
   if (magi && p.seed !== undefined && (typeof p.seed !== "number" || !Number.isSafeInteger(p.seed) || p.seed < -1 || p.seed > 4294967295)) bad();
   if (Object.keys(p).some(key => !allowed.includes(key)) ||
       typeof p.prompt !== "string" || !p.prompt.trim() || p.prompt.length > caps.promptMaxChars) bad();
@@ -257,7 +265,7 @@ function buildFrameVideo(p: Record<string, unknown>, refs: readonly ResolvedBusi
   const edit = mode === "video-edit", extend = mode === "video-extend";
   const frames = mode === "image-to-video" || mode === "first-last-frame";
   const seconds = p.seconds ?? (edit ? -1 : caps.defaultSeconds);
-  const ratio = p.aspect_ratio ?? "adaptive";
+  const ratio = p.aspect_ratio ?? (omni ? "16:9" : "adaptive");
   const resolution = p.resolution ?? caps.defaultResolution!;
   if (!caps.modes.includes(mode) || typeof seconds !== "number" || !Number.isSafeInteger(seconds) ||
       (seconds === -1 ? !caps.autoDuration : seconds < caps.minSeconds || seconds > caps.maxSeconds) || (edit && seconds !== -1) ||
@@ -275,15 +283,16 @@ function buildFrameVideo(p: Record<string, unknown>, refs: readonly ResolvedBusi
       (edit && counts.video !== 1) || (extend && (!counts.video || counts.audio || counts.image))) bad();
   const payload: Record<string, unknown> = { model: p.model, prompt: p.prompt, seconds, resolution, aspect_ratio: ratio,
     generate_audio: p.generate_audio ?? true, async: true };
+  if (omni) delete payload.generate_audio;
   if (kling && frames) delete payload.aspect_ratio;
   if (magi) {
     if (mode === "subject-reference") payload.prompt = p.prompt.replace(/\bImage\s+(\d+)\b/gi, "@Image$1");
     if (p.seed !== undefined) payload.seed = p.seed;
     if (p.prompt_extend !== undefined) payload.prompt_extend = p.prompt_extend;
-  } else if (!kling) payload.watermark = p.watermark ?? false;
+  } else if (!kling && !omni) payload.watermark = p.watermark ?? false;
   if (frames) payload.frame_images = refs.map((ref, i) => ({ frame_type: i ? "last_frame" : "first_frame", image_url: ref.url }));
   else if (refs.length) {
-    if (!magi) payload.reference_task_type = edit ? "edit" : extend ? "extend" : "reference";
+    if (!magi && !omni) payload.reference_task_type = edit ? "edit" : extend ? "extend" : "reference";
     payload.input_references = refs.map(({type, url}) => ({ type, url }));
   }
   return payload;

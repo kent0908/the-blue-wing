@@ -9,7 +9,7 @@ const a=(id,spec,usage={},date=at)=>actualRetailCredits(tariffFor(id),spec,{usag
 const reserve=(id,spec)=>reserveRetailCredits(tariffFor(id),spec,at);
 const privateFile=process.env.BLUEWING_ACCOUNT_POINTS_FIXTURE;
 if(privateFile)Object.assign(tariffs,JSON.parse(fs.readFileSync(privateFile,"utf8")));
-assert.equal(Object.keys(tariffs).length,privateFile?142:123);
+assert.equal(Object.keys(tariffs).length,privateFile?155:136);
 let lines=0,tiers=0;
 for(const t of Object.values(tariffs))for(const r of t.tiers){
   tiers++;assert.ok(Object.keys(r.meters).length);

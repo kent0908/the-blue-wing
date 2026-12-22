@@ -366,8 +366,8 @@ export default function Composer({
   );
 
   const draftEnabled = mode === "video" && resolvedModel === "SIRAYA-Seedance-2.5" && (draftChoice ?? modeParams.get("draft") === "1");
-  const klingModel = mode === "video" ? getKlingVideoModel(resolvedModel) : undefined;
-  const effectiveSettings = mode === "video" ? normalizeMiniMaxSettings(resolvedModel, normalizeKlingSettings(resolvedModel, { ...settings, resolution: draftEnabled ? "480p" : normalizeVideoResolution(resolvedModel, settings.resolution), seconds: Math.max(videoConstraintFor(resolvedModel).minSeconds, Math.min(settings.seconds, videoConstraintFor(resolvedModel).maxSeconds)) })) : settings;
+  const klingModel = mode === "video" && (resolvedModel === "kling-4.5-preview" || getKlingVideoModel(resolvedModel));
+  const effectiveSettings = mode === "video" ? normalizeMiniMaxSettings(resolvedModel, normalizeKlingSettings(resolvedModel, { ...settings, ...(resolvedModel === "gemini-omni-1.1-flash-preview" && settings.aspectRatio !== "9:16" ? {aspectRatio: "16:9" as const} : {}), resolution: draftEnabled ? "480p" : normalizeVideoResolution(resolvedModel, settings.resolution), seconds: Math.max(videoConstraintFor(resolvedModel).minSeconds, Math.min(settings.seconds, videoConstraintFor(resolvedModel).maxSeconds)) })) : settings;
   const finalDraftCredits = creditsFromRateCard(rates, resolvedModel, { seconds: effectiveSettings.seconds, resolution: "1080p" });
   const previewDraftCredits = creditsFromRateCard(rates, resolvedModel, { seconds: effectiveSettings.seconds, resolution: "480p" });
   const imageCount = operation === "layer-separation" ? 17 : activeImageModel ? Number(imgValues.n ?? 1) : settings.imageCount;

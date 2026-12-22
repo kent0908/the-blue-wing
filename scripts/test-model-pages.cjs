@@ -46,7 +46,10 @@ function checkPublicModels() {
  const rates=catalog.map(m=>({modelId:m.id,modality:m.modality}));
  const available=publicCatalog(catalog,rates.filter(r=>!r.modelId.includes("image-2.6")));
  assert.deepEqual(available.filter(m=>!m.available).map(m=>m.id),ids.slice(2,4));
- assert.deepEqual(available.filter(m=>m.available).map(m=>m.id),[ids[0],ids[1],ids[4],ids[6]]);
+ assert.deepEqual(available.filter(m=>m.available).map(m=>m.id),ids.filter(id=>!id.includes("image-2.6")));
+ for (const id of ["SIRAYA-Seedance-2.6","kling-4.5-preview","magi-2","gpt-image-2.6-flare","gpt-image-2.6-sunburst"]) {
+   assert.equal(load("lib/retailMeter.ts").tariffFor(id)?.modality, modalityOf(id), id);
+ }
  const businessPages=MODEL_PAGES.filter(m=>m.workspace);
  // A BYOK guide may describe a model also sold for credits. Its URL still
  // opens BYOK, while the model ID may be usable directly in /studio.
@@ -75,6 +78,7 @@ function checkPublicModels() {
 }
 (async()=>{
  checkPublicModels();
+ require("node:child_process").execFileSync(process.execPath,["scripts/test-studio-releases.cjs"],{stdio:"inherit"});
  const catalog=load("lib/seo/models.ts"),biz=load("lib/businessModelCatalog.ts"),page=load("app/models/[slug]/page.tsx"),translations=load("lib/i18n/strings/parts/modelRelease.ts");
  const newPages=catalog.MODEL_PAGES.filter(p=>p.workspace==="business");
  assert.equal(new Set(catalog.MODEL_PAGES.map(p=>p.slug)).size,catalog.MODEL_PAGES.length);

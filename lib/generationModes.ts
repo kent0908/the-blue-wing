@@ -3,6 +3,7 @@ import { k } from "./i18n/k";
 import { getKlingVideoModel } from "./klingVideo";
 import { getMiniMaxVideoModel } from "./minimaxVideo";
 import { isRetiredGenerationModel } from "./generationPickerModels";
+import { studioVideo } from "./studioVideo";
 /** Public workflow catalogue. Provider IDs stay internal; never infer an API
  * parameter from a marketing screenshot. Verified against the provider's
  * Seedance and Seedream API references on 2026-09-08. */
@@ -23,6 +24,13 @@ export function getGenerationModes(model: string, kind: GenerationKind): Generat
     return modes;
   }
   const { modern, legacy } = seedanceFamily(model);
+  const caps = studioVideo(model);
+  if (caps) return [
+    { id: caps.family === "kling4.5" ? "text-to-video" : "freestyle", label: caps.family === "kling4.5" ? k("文字生影片") : k("自由創作"), enabled: true },
+    { id: "image-to-video", label: k("圖片生影片"), enabled: true },
+    { id: "first-last-frame", label: k("首尾幀編輯"), enabled: true },
+    ...(caps.family === "kling4.5" ? [] : [{ id: "subject-reference" as const, label: k("主體參考"), enabled: true }]),
+  ];
   const kling = getKlingVideoModel(model);
   if (getMiniMaxVideoModel(model)) return [
     { id: "freestyle", label: k("自由創作"), enabled: true },
@@ -86,6 +94,18 @@ export function buildVideoModePayload(input: VideoModeInput): VideoModePayload {
   const out: VideoModePayload = { prompt: input.prompt };
   if (input.seconds !== undefined) out.seconds = input.seconds;
   if (input.aspectRatio !== undefined) out.aspect_ratio = input.aspectRatio;
+  const caps = studioVideo(input.model);
+  if (caps) {
+    if (input.seconds !== undefined && (!Number.isInteger(input.seconds) || input.seconds < caps.minSeconds || input.seconds > caps.maxSeconds))
+      throw new Error(k("生成時長不在模型支援範圍內"));
+    const frames = input.mode === "image-to-video" ? 1 : input.mode === "first-last-frame" ? 2 : 0;
+    if (images.length !== frames || refs.some(r => r.type !== "image") || refs.length > caps.maxReferenceImages ||
+        (refs.length && input.mode !== "freestyle" && input.mode !== "subject-reference") || (!refs.length && input.mode === "subject-reference"))
+      throw new Error(k("參考素材數量超過模型上限"));
+    if (frames) out.frame_images = images.map((image_url,i) => ({frame_type: i ? "last_frame" : "first_frame", image_url}));
+    if (refs.length) out.input_references = refs.map(ref => ({ ...ref, role: "reference_image" }));
+    return out;
+  }
   const { latest } = seedanceFamily(input.model);
   const wan = /^wan3\.0-video(?:-prime)?$/i.test(input.model);
   const kling = getKlingVideoModel(input.model);

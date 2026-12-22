@@ -6,6 +6,7 @@ import { creditCostFromRate } from "../creditFormula";
 import { modelLabel } from "../modelLabel";
 import type { ModelRate } from "../rateCard";
 import { k } from "../i18n/k";
+import { studioVideo } from "../studioVideo";
 import { BUSINESS_MODEL_PAGES } from "./businessModels";
 import { buildBusinessModelCatalog } from "../businessModelCatalog";
 
@@ -40,6 +41,45 @@ export const MODEL_PAGES: ModelPage[] = [
     tagline: k("每行一個鏡頭，批次製作短片。"), blurb: k("連接 Sand AI 金鑰後，在商務工作室每行輸入一個鏡頭。每批最多 50 支，每支 5 秒、16:9、1080p。"),
     bestFor: [k("分鏡試稿與多版本文案")], notFor: [k("需要立即交付的單一鏡頭")], sourceUrl: "https://platform.sand.ai/docs/batches/",
     faqs: [{ question: k("如何使用這個商務模型？"), answer: k("連接 Sand AI 金鑰後，在商務工作室每行輸入一個鏡頭。每批最多 50 支，每支 5 秒、16:9、1080p。") }, { question: k("商務模型的費用如何計算？"), answer: k("Sand AI 按實際派送項目計費。批次權限須由你的 Sand AI 組織開通。") }] },
+  { slug: "seedance-2-6-studio", id: "SIRAYA-Seedance-2.6", kind: "video", vendor: "ByteDance", updatedAt: "2026-12-22", businessSlug: "seedance-2-6",
+    tagline: k("把風留在畫面裡。"), blurb: k("用 4K 拍一個慢推鏡頭。先寫光線落在哪裡，再寫衣角、樹葉或水面怎麼動。"),
+    bestFor: [k("角色動作")], notFor: [k("影片參照")] },
+  { slug: "kling-4-5-preview-studio", id: "kling-4.5-preview", kind: "video", vendor: "Kling", updatedAt: "2026-12-22", businessSlug: "kling-4-5-preview",
+    tagline: k("先定好第一幀與最後一幀。"), blurb: k("用兩張圖安排動作的起點和落點，寫清楚中間的步伐與環境聲。此模式固定有聲。"),
+    bestFor: [k("角色動作")], notFor: [k("影片參照")] },
+  { slug: "magi-2-studio", id: "magi-2", kind: "video", vendor: "Sand AI", updatedAt: "2026-12-22", businessSlug: "magi-2",
+    tagline: k("讓每張參考圖各司其職。"), blurb: k("用 @Image1 指定人物，@Image2 指定場景，再交代人物從哪裡入鏡。"),
+    bestFor: [k("角色動作")], notFor: [k("影片參照")] },
+  { slug: "happywan-studio", id: "happywan", kind: "video", vendor: "Alibaba", updatedAt: "2026-12-22", businessSlug: "happywan",
+    tagline: k("把一個動作拍清楚。"), blurb: k("上傳一張首幀，指定人物的動作、視線和鏡頭的移動方向。"),
+    bestFor: [k("角色動作")], notFor: [k("影片參照")] },
+  { slug: "happywan-prime-studio", id: "happywan-prime", kind: "video", vendor: "Alibaba", updatedAt: "2026-12-22", businessSlug: "happywan-prime",
+    tagline: k("把一個動作拍清楚。"), blurb: k("上傳一張首幀，指定人物的動作、視線和鏡頭的移動方向。"),
+    bestFor: [k("角色動作")], notFor: [k("影片參照")] },
+  { slug: "gemini-omni-1-1-flash-preview-studio", id: "gemini-omni-1.1-flash-preview", kind: "video", vendor: "Google", updatedAt: "2026-12-22",
+    tagline: k("把一個動作拍清楚。"), blurb: k("上傳一張首幀，指定人物的動作、視線和鏡頭的移動方向。"),
+    bestFor: [k("角色動作")], notFor: [k("影片參照")] },
+  { slug: "gpt-image-2-6-flare-studio", id: "gpt-image-2.6-flare", kind: "image", vendor: "OpenAI", updatedAt: "2026-12-22",
+    tagline: k("從一張圖開始。"), blurb: k("放入參考圖，先列出要保留的特徵，再指定要改的光線、配色或文字。"),
+    bestFor: [k("圖片構圖")], notFor: [k("影片剪輯")] },
+  { slug: "gpt-image-2-6-sunburst-studio", id: "gpt-image-2.6-sunburst", kind: "image", vendor: "OpenAI", updatedAt: "2026-12-22",
+    tagline: k("從一張圖開始。"), blurb: k("放入參考圖，先列出要保留的特徵，再指定要改的光線、配色或文字。"),
+    bestFor: [k("圖片構圖")], notFor: [k("影片剪輯")] },
+  { slug: "gpt-image-2-5-flare-studio", id: "gpt-image-2.5-flare", kind: "image", vendor: "OpenAI", updatedAt: "2026-12-22",
+    tagline: k("從一張圖開始。"), blurb: k("放入參考圖，先列出要保留的特徵，再指定要改的光線、配色或文字。"),
+    bestFor: [k("圖片構圖")], notFor: [k("影片剪輯")] },
+  { slug: "gemini-nano-banana-2-1-studio", id: "gemini-nano-banana-2.1", kind: "image", vendor: "Google", updatedAt: "2026-12-22",
+    tagline: k("從一張圖開始。"), blurb: k("放入參考圖，先列出要保留的特徵，再指定要改的光線、配色或文字。"),
+    bestFor: [k("圖片構圖")], notFor: [k("影片剪輯")] },
+  { slug: "gemini-nano-banana-3-studio", id: "gemini-nano-banana-3", kind: "image", vendor: "Google", updatedAt: "2026-12-22",
+    tagline: k("從一張圖開始。"), blurb: k("放入參考圖，先列出要保留的特徵，再指定要改的光線、配色或文字。"),
+    bestFor: [k("圖片構圖")], notFor: [k("影片剪輯")] },
+  { slug: "kling-image-4-0-studio", id: "kling-image-4.0", kind: "image", vendor: "Kling", updatedAt: "2026-12-22",
+    tagline: k("從一張圖開始。"), blurb: k("放入參考圖，先列出要保留的特徵，再指定要改的光線、配色或文字。"),
+    bestFor: [k("圖片構圖")], notFor: [k("影片剪輯")] },
+  { slug: "kling-image-4-0-long-studio", id: "kling-image-4.0-long", kind: "image", vendor: "Kling", updatedAt: "2026-12-22",
+    tagline: k("沿著頁面安排閱讀順序。"), blurb: k("用網頁長圖模式，從上到下列出主視覺、商品細節和結尾文字。"),
+    bestFor: [k("圖片構圖")], notFor: [k("影片剪輯")] },
   ...BUSINESS_MODEL_PAGES,
   { slug: "wan-3-0", id: "wan3.0-video", kind: "video", vendor: "Alibaba", updatedAt: "2026-10-07",
     tagline: k("讓一張畫、一段文字，長成有聲的風景。"),
@@ -220,8 +260,9 @@ export function modelSpecs(page: ModelPage): ModelSpecs {
   }
   if (page.kind === "video") {
     const c = videoConstraintFor(page.id);
+    const maxRefs = studioVideo(page.id)?.maxReferenceImages ?? maxRefsForVideoModel(page.id);
     const modes = getGenerationModes(page.id, "video").filter((m) => m.enabled).map((m) => m.label);
-    return { modes: modes.length ? modes : [/i2v/i.test(page.id) ? "圖片生影片" : "文字生影片"], resolutions: c.resolutions, sizes: [], minSeconds: c.minSeconds, maxSeconds: c.maxSeconds, maxRefs: maxRefsForVideoModel(page.id), videoRef: supportsVideoRefInput(page.id), refImages: maxRefsForVideoModel(page.id) > 0, negativePrompt: false, transparentBg: false, quality: false };
+    return { modes: modes.length ? modes : [/i2v/i.test(page.id) ? "圖片生影片" : "文字生影片"], resolutions: c.resolutions, sizes: [], minSeconds: c.minSeconds, maxSeconds: c.maxSeconds, maxRefs, videoRef: supportsVideoRefInput(page.id), refImages: maxRefs > 0, negativePrompt: false, transparentBg: false, quality: false };
   }
   const m = getImageModel(page.id);
   const keys = new Set(m?.controls.map((c) => c.key) ?? []);

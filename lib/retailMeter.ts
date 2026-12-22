@@ -34,6 +34,7 @@ const weekdays=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Sat
 function matchCondition(c:Tier["when"][number], spec:RetailSpec, input:number|undefined, at:Date) {
   let actual:number|undefined, target=Number(c.value);
   switch(c.key) {
+    case "Long Image Page Type": actual=2;break; // Only webpage layouts are offered.
     case "Image Resolution": {
       const dims=imageDimensions(spec.size);
       actual=target>10 ? dims && dims[0]*dims[1] : imageBand(spec.size??"");
@@ -126,7 +127,9 @@ function tokenCounts(tier:Tier, usage:Usage,mode:string):Counts|null {
     (b.image_tokens!==undefined?count(b.image_tokens):tier.meters["Output Tokens"]?NaN:output):0;
   put("Output Image Tokens",imageOut);
   put(tier.meters["Reasoning Tokens"]?"Reasoning Tokens":"Output Tokens",reasoning);
-  put("Output Tokens",output-reasoning-imageOut);
+  const videoOut=tier.meters["Output Video Tokens"]?count(b.video_tokens):0;
+  put("Output Video Tokens",videoOut);
+  put("Output Tokens",output-reasoning-imageOut-videoOut);
   return q;
 }
 export function actualRetailCredits(tariff:Tariff,spec:RetailSpec,receipt:unknown,at:Date):number|null {
@@ -163,7 +166,7 @@ export function reserveRetailCredits(tariff:Tariff,spec:RetailSpec,at=new Date()
     const keys=Object.keys(t.meters);
     const output=tariff.modality==="text"?spec.maxTokens??1024:tariff.modality==="image"?16384*(spec.imageCount??1):
       Math.ceil((({"4k":2160,"2k":1440} as Record<string,number>)[String(spec.resolution).toLowerCase()]??parseInt(spec.resolution??"720"))**2*2*30*((spec.seconds??5)+(spec.videoInput?15:0))/1024);
-    const input=tariff.modality==="text"?spec.inputBound??0:tariff.modality==="image"?16000+(spec.references??0)*8192:0;
+    const input=tariff.modality==="text"?spec.inputBound??0:tariff.modality==="image"?16000+(spec.references??0)*8192:t.meters["Input Tokens"]?16000+10*8192:0;
     return Math.max(1,Math.ceil((t.inCredits?1:400)*(line(keys.filter(k=>/Input|Cache/.test(k)),input)+line(keys.filter(k=>/Output|Reasoning/.test(k)),output))));
   });
   return bounds.some(x=>x===null)?null:Math.max(...bounds as number[]);

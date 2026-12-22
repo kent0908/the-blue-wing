@@ -22,6 +22,7 @@
 
 import { getKlingVideoModel } from "./klingVideo";
 import { getMiniMaxVideoModel } from "./minimaxVideo";
+import { studioVideo } from "./studioVideo";
 
 interface VideoRefRule {
   /** matched against the lowercased model id, longest match wins */
@@ -42,6 +43,8 @@ const RULES: VideoRefRule[] = [
 
 export function maxRefsForVideoModel(modelId: string | null | undefined): number {
   if (!modelId) return 0;
+  const caps = studioVideo(modelId);
+  if (caps) return caps.family === "kling4.5" ? 0 : caps.maxReferenceImages;
   const kling = getKlingVideoModel(modelId);
   if (kling) return kling.omni ? kling.maxReferenceImages : 0;
   const minimax = getMiniMaxVideoModel(modelId);
@@ -99,6 +102,8 @@ export type VideoResolution = "480p" | "720p" | "768p" | "1080p" | "2k" | "4k";
  * https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/veo/3-1-generate
  */
 export function videoResolutionsForModel(modelId: string | null | undefined): readonly VideoResolution[] {
+  const caps = studioVideo(modelId);
+  if (caps) return caps.resolutions as readonly VideoResolution[];
   const kling = getKlingVideoModel(modelId);
   if (kling) return kling.resolutions;
   const minimax = getMiniMaxVideoModel(modelId);
@@ -126,6 +131,8 @@ export function normalizeVideoResolution(modelId: string | null | undefined, res
 
 /** Share the reviewed resolution catalog across API and editors. */
 export function videoConstraintFor(modelId: string | null | undefined): { resolutions: string[]; minSeconds: number; maxSeconds: number } {
+  const caps = studioVideo(modelId);
+  if (caps) return { resolutions: [...caps.resolutions], minSeconds: caps.minSeconds, maxSeconds: caps.maxSeconds };
   const kling = getKlingVideoModel(modelId);
   if (kling) return { resolutions: [...kling.resolutions], minSeconds: kling.minSeconds, maxSeconds: kling.maxSeconds };
   const minimax = getMiniMaxVideoModel(modelId);

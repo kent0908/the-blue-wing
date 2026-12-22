@@ -9,7 +9,8 @@ import { validateGeneration } from "@/lib/generationValidation";
 import { paidCall, refundCharge, settleRetailReceipt } from "@/lib/creditTransactions";
 import { NextRequest, NextResponse } from "next/server";
 import { applyWatermarkDefaults } from "@/lib/watermark";
-import { createVideo } from "@/lib/siraya";
+import { createVideo, createStudioVideo } from "@/lib/siraya";
+import { studioVideo, studioVideoPayload } from "@/lib/studioVideo";
 import { errorResponse } from "@/lib/errors";
 import { requireUser } from "@/lib/apiauth";
 import { getBalance, creditCost } from "@/lib/credits";
@@ -80,6 +81,7 @@ export async function POST(req: NextRequest) {
     const selectedMode = generationMode || (hasImage && maxRefsForVideoModel(String(body.model)) === 0 && allowedModes.some(m=>m.id==="image-to-video" && m.enabled) ? "image-to-video" : allowedModes.find(m=>m.enabled)?.id);
     if(generationMode && !allowedModes.some(m=>m.id===generationMode && m.enabled)) throw new SirayaApiError(400,"此模型尚未開放所選模式");
     const frameMode = selectedMode === "first-last-frame" || selectedMode === "image-to-video";
+    let prepared: Record<string, unknown> | undefined;
     if (/^wan3\.0-video/i.test(body.model) && providerAssetIds?.length) throw new SirayaApiError(400,"Wan 請直接選擇素材庫圖片，尚未支援已審核素材識別碼");
     const trusted = Array.isArray(providerAssetIds) && providerAssetIds.length ? await resolveProviderAssetReferences(user.id, providerAssetIds) : [];
     if (trusted.length && (!allowedModes.some(m=>m.id==="subject-reference" && m.enabled) || frameMode)) throw new SirayaApiError(400,"此模式不接受已審核素材，請選擇主體參考。");
@@ -114,6 +116,7 @@ export async function POST(req: NextRequest) {
       if(frameMode && refs.some(r=>r.type!=="image")) throw new SirayaApiError(400,"首尾幀僅接受圖片");
       if (allowedModes.length) {
         try {
+          if (studioVideo(String(body.model))) prepared = studioVideoPayload(videoBody, String(selectedMode), [...refs, ...trusted]);
           Object.assign(videoBody, buildVideoModePayload({ model: String(body.model), mode: selectedMode as GenerationMode, prompt: String(body.prompt), seconds: body.seconds, aspectRatio: body.aspect_ratio, ...(frameMode ? {imageUrls: refs.map(r=>r.url)} : {references:[...refs,...trusted]}) }));
         } catch(e) { throw new SirayaApiError(400,e instanceof Error ? e.message : "生成模式不正確"); }
       } else {
@@ -184,6 +187,7 @@ export async function POST(req: NextRequest) {
         user.id, cost, "video", String(body.model),
         async (chargeId) => {
           if (draftReservation) await sql`update seedance_drafts set charge_id=${chargeId} where id=${draftReservation.id} and user_id=${user.id}`;
+          if (prepared) return createStudioVideo(prepared);
           return createVideo(applyWatermarkDefaults({ ...videoBody, async: true }, "video"));
         },
         { retail, units: Number(videoBody.seconds) || undefined, resolution: typeof videoBody.resolution === "string" ? videoBody.resolution : null }

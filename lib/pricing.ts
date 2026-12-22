@@ -182,7 +182,8 @@ export function modalityOf(modelId: string): Modality {
   if (getKlingVideoModel(modelId)) return "video";
   if (getMiniMaxVideoModel(modelId)) return "video";
   const id = modelId.toLowerCase();
-  if (/^magi-2$|veo|sora|seedance|video|wan|kling|hailuo|happyhorse/.test(id)) return "video";
+  if (/^kling-image-/.test(id)) return "image";
+  if (/^gemini-omni-|^magi-2$|veo|sora|seedance|video|wan|kling|hailuo|happyhorse/.test(id)) return "video";
   if (/image|imagen|seedream|nano-banana|flux|dall/.test(id)) return "image";
   return "text";
 }

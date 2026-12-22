@@ -43,14 +43,14 @@ test('new grants distinguish Nano Banana image generation from unconfirmed video
   assert.doesNotThrow(() => assertBusinessImageParameters(request, 14));
   assert.throws(() => assertBusinessImageParameters(request, 15));
   assert.throws(() => assertBusinessImageParameters({ ...request, n: 2 }, 1));
-  assert.equal(isGenerationPickerModel(id), false);
+  assert.equal(isGenerationPickerModel(id), true);
   for (const model of text) assert.equal(catalog.models.find(row => row.id === model)?.modality, 'text');
   for (const model of videos.filter(id=>id.startsWith('kling-4.0'))) {
     const entry=catalog.models.find(row=>row.id===model);
     assert.equal(entry.modality,'video'); assert.equal(entry.nativeAudioOnly,true);
     assert.equal(entry.maxSeconds,model.endsWith('flash')?20:30);
   }
-  assert.equal(catalog.unavailableModels.find(row=>row.id==='gemini-omni-1.1-flash-preview')?.reason,'adapter_pending');
+  assert.equal(catalog.models.find(row=>row.id==='gemini-omni-1.1-flash-preview')?.dedicatedVideo.family,'omni');
 });
 test('specialized tools and retired Happyhorse cannot become chat models',()=>{for(const id of ['kling-avatar','kling-lip-sync','kling-face-recognition','kling-tts','qwen3-asr-flash','gemini-embedding-2'])assert.ok(result.unavailableModels.some(m=>m.id===id&&m.reason==='dedicated_tool'));for(const id of fixture.ids.filter(id=>id.startsWith('happyhorse-1.0-')))assert.ok(result.unavailableModels.some(m=>m.id===id&&m.reason==='retired'));assert.ok(!result.models.some(m=>m.modality==='text'&&/avatar|lip-sync|tts|asr|embedding/i.test(m.id)));});
 test('catalog does not infer modality from misleading provider owner labels or unknown family IDs',()=>{const catalog=buildBusinessModelCatalog({data:[{id:'novel-unknown',owned_by:'openai'},{id:'gpt-6.1',owned_by:'something-else'},{id:'gpt-6.1'},{id:'sk-do-not-expose'},{id:'contains spaces'}]});assert.equal(catalog.upstreamTotal,2);assert.equal(catalog.models[0].id,'gpt-6.1');assert.equal(catalog.unavailableModels[0].reason,'unsupported_model');assert.throws(()=>buildBusinessModelCatalog(null));assert.throws(()=>buildBusinessModelCatalog({data:{}}));});
@@ -76,7 +76,7 @@ test('reviewed Z-Image and Wan Spicy grants use exact settings, while the remain
   const spicy=['z-image-spicy','qwen-image-edit-spicy','face-swap-spicy','head-swap-spicy','wan2.2-i2v-spicy','wan2.7-i2v-spicy','wan3.0-video-spicy','wan3.0-video-prime-spicy','wan3.0-video-pro-spicy','wan3.0-video-prime-pro-spicy'];
   const omni='gemini-omni-1.1-flash-preview';
   const rows=buildBusinessModelCatalog({data:[...spicy,omni].map(id=>({id}))});
-  assert.equal(rows.models.length,7);
+  assert.equal(rows.models.length,8);
   const z=rows.models.find(row=>row.id==='z-image-spicy');
   assert.equal(z.id,'z-image-spicy');
   assert.equal(z.nsfw,true);
@@ -99,16 +99,17 @@ test('reviewed Z-Image and Wan Spicy grants use exact settings, while the remain
     assert.equal(model.maxReferenceImages,10);
   }
   for (const row of rows.models) {
+    if (row.id===omni) {assert.equal(row.nativeAudioOnly,true);assert.equal(isGenerationPickerModel(omni),true);continue;}
     assert.equal(row.nsfw,true);
     assert.equal(isGenerationPickerModel(row.id),false);
   }
-  assert.equal(rows.unavailableModels.length,4);
+  assert.equal(rows.unavailableModels.length,3);
   for(const row of rows.unavailableModels) {
     assert.equal(row.reason,'adapter_pending');
     assert.equal(row.nsfw,row.id!==omni);
     assert.equal(isGenerationPickerModel(row.id),false);
   }
-  assert.equal(rows.unavailableModels.find(row=>row.id===omni).category,'video');
+  assert.equal(rows.models.find(row=>row.id===omni).modality,'video');
   const pro=buildBusinessModelCatalog({data:[{id:'z-image-spicy-pro'}]}).models[0];
   assert.equal(pro.id,'z-image-spicy-pro');
   assert.equal(pro.nsfw,true);

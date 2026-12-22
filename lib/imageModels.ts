@@ -21,7 +21,7 @@ import { k } from "./i18n/k";
  *   n                    1-10, all families
  */
 
-export type ImageFamily = "seedream" | "gemini" | "gpt-image";
+export type ImageFamily = "seedream" | "gemini" | "gpt-image" | "kling";
 
 export type ImageControlKey =
   | "size"
@@ -258,6 +258,22 @@ export const IMAGE_MODELS: ImageModel[] = [
     controls: GEMINI_CONTROLS,
     slow: true,
   },
+  ...["2.6-flare", "2.6-sunburst", "2.5-flare"].map((version): ImageModel => ({
+    id: "gpt-image-" + version, name: "GPT image " + version.replace("-", " "), family: "gpt-image",
+    price: k("依用量計費"), blurb: k("以參考圖片延伸內容，安排局部修改與圖文構圖。"),
+    tags: ["VISION", "IMAGE GENERATION"], controls: GPT_IMAGE_CONTROLS, slow: true,
+  })),
+  ...[false, true].map((long): ImageModel => ({
+    id: long ? "kling-image-4.0-long" : "kling-image-4.0", name: long ? "Kling Image 4.0 Long" : "Kling Image 4.0", family: "kling",
+    price: k("依用量計費"), blurb: k("以參考圖片延伸內容，安排局部修改與圖文構圖。"),
+    tags: ["IMAGE GENERATION"], controls: [{ ...SIZE, default: long ? "1K" : "2K",
+      options: (long ? ["1K","2K"] : ["2K","4K"]).map(value => ({value, label: value})) }],
+  })),
+  ...["3", "2.1"].map((version): ImageModel => ({
+    id: "gemini-nano-banana-" + version, name: "Gemini Nano Banana " + version, family: "gemini",
+    price: k("依用量計費"), blurb: k("以參考圖片延伸內容，安排局部修改與圖文構圖。"),
+    tags: ["VISION", "IMAGE GENERATION"], controls: [{ ...SIZE, options: ["1024x1024","1024x576","576x1024","2048x2048","3840x2160","2160x3840"].map(value => ({value,label:value})) }],
+  })),
   {
     id: "gpt-image-2.5-sunburst",
     name: "GPT image 2.5 sunburst",
@@ -374,7 +390,7 @@ export function sizeOptionsFor(modelId: string | null | undefined): string[] {
 }
 
 /** Families that accept a reference image (image-to-image) via the `image` field. */
-const REF_IMAGE_FAMILIES: ImageFamily[] = ["seedream", "gemini", "gpt-image"];
+const REF_IMAGE_FAMILIES: ImageFamily[] = ["seedream", "gemini", "gpt-image", "kling"];
 export function supportsRefImages(model: ImageModel | undefined): boolean {
   return !!model && REF_IMAGE_FAMILIES.includes(model.family);
 }

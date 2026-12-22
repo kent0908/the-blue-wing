@@ -11,6 +11,7 @@ function load(file, mocks = {}) {
   const code = ts.transpileModule(read(file), { compilerOptions }).outputText;
   new Function('require', 'module', 'exports', code)(name => {
     if (Object.hasOwn(mocks, name)) return mocks[name];
+    if (name === '@/lib/modelNew') return load('lib/modelNew.ts');
     if (name === './simplifyChinese') return require('./fixtures/load-simplify-chinese.cjs');
     throw new Error(`Unexpected import from ${file}: ${name}`);
   }, fixtureModule, fixtureModule.exports);

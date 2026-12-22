@@ -168,6 +168,7 @@ export default function BusinessDedicatedVideoControls({ capability, value, onCh
   const wan27 = capability.family === "wan2.7";
   const happywan = capability.family === "happywan";
   const magi = capability.family === "magi2";
+  const omni = capability.family === "omni";
   const kling45 = capability.family === "kling4.5";
   const wan3 = capability.family === "wan3.0" || happywan || magi;
   const modes = capability.modes.filter(mode => MODE_KEYS[mode] !== undefined && (happywan || (mode !== "video-edit" && mode !== "video-extend")));
@@ -228,11 +229,11 @@ export default function BusinessDedicatedVideoControls({ capability, value, onCh
         {imageCount > maximum ? <p role="alert" className={styles.warning}>{t.referenceLimit}</p> : null}
         <p className={styles.note}>{magi ? "MAGI-2 · 2–30 s / 30 s · @Image1" : kling45 ? "JPEG / PNG · ≥ 300 px · ≤ 30 MB · 2:5 – 5:2" : happywan ? t.happyWanMedia : wan3 ? t.wanVideoRules : t.assetsNote}</p>
         {showVideos && !happywan && !magi ? <p className={styles.note}>{t.wanAudioRules}</p> : null}
-        {magi || kling45 ? null : wan3 || wan22 ? <p className={styles.note}>{t.wan3ImageRules}</p> : !wan27 ? <p className={styles.note}>{t.happyRules}</p> : null}
-        {!wan27 && !wan3 && mode === "subject-reference" ? <p className={styles.note}>{t.happyReferenceInfo}</p> : null}
+        {omni || magi || kling45 ? null : wan3 || wan22 ? <p className={styles.note}>{t.wan3ImageRules}</p> : !wan27 ? <p className={styles.note}>{t.happyRules}</p> : null}
+        {!omni && !wan27 && !wan3 && mode === "subject-reference" ? <p className={styles.note}>{t.happyReferenceInfo}</p> : null}
       </> : null}
     </div> : null}
-    {!kling45 && <details className={styles.advanced}>
+    {!omni && !kling45 && <details className={styles.advanced}>
       <summary>{t.advanced}</summary>
       <div className={styles.body}>
         {happywan || (!wan3 && !wan22 && !kling45) ? <>
@@ -251,6 +252,6 @@ export default function BusinessDedicatedVideoControls({ capability, value, onCh
         </> : null}
       </div>
     </details>}
-    <a className={styles.docs} href={`https://docs.siraya.ai/docs/api-reference/generative-model-api/${wan22 || wan27 && capability.capability === "image-to-video" ? "image-to-video" : "text-to-video"}/${magi ? "magi-2" : kling45 ? "kling" : happywan ? "happywan" : wan22 || wan27 || wan3 ? "wan" : "happyhorse"}/`} target="_blank" rel="noreferrer">{t.providerDocs} ↗</a>
+    <a className={styles.docs} href={`https://docs.siraya.ai/docs/api-reference/generative-model-api/${wan22 || wan27 && capability.capability === "image-to-video" ? "image-to-video" : "text-to-video"}/${omni ? "gemini-omni" : magi ? "magi-2" : kling45 ? "kling" : happywan ? "happywan" : wan22 || wan27 || wan3 ? "wan" : "happyhorse"}/`} target="_blank" rel="noreferrer">{t.providerDocs} ↗</a>
   </fieldset>;
 }

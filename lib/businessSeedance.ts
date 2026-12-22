@@ -25,7 +25,7 @@ export const SEEDANCE_25_REFERENCE_LIMITS = { total: 50, image: 30, video: 10, a
 /** Exact recognized aliases only: a guessed model ID never inherits a paid capability. */
 export function getSeedanceCapability(modelId: string | null | undefined): BusinessSeedanceCapability | undefined {
   // SIRAYA public catalogue, checked 2026-12-21. Restrict to the exact grant.
-  if (modelId === "SIRAYA-Seedance-2.6") return {
+  if (modelId === "SIRAYA-Seedance-2.6" || modelId === "NSFW-Seedance-2.6") return {
     id: "seedance-2.6", version: "2.6", resolutions: ["4k", "1080p", "720p"],
     minSeconds: 4, maxSeconds: 30, defaultSeconds: 5, autoDuration: true,
     aspectRatios: ASPECT_RATIOS, modes: MODES, outputFormats: [],

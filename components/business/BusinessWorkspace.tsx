@@ -655,7 +655,7 @@ export default function BusinessWorkspace() {
         imageBusinessAssets.some(asset => (asset.type !== "image" && !wan3) || !asset.uploadId || (wanPersonal && !asset.storageReady))) { setError(t.invalidRequest); return; }
       parameters.mode = dedicatedOptions.mode === "freestyle" ? selected.dedicatedVideo.capability : dedicatedOptions.mode;
       const wan22 = selected.dedicatedVideo.family === "wan2.2";
-      if (selected.dedicatedVideo.family === "happywan" || (!wan3 && !wan22 && selected.dedicatedVideo.family !== "kling4.5")) parameters.watermark = dedicatedOptions.watermark;
+      if (selected.dedicatedVideo.family === "happywan" || (!wan3 && !wan22 && selected.dedicatedVideo.family !== "kling4.5" && selected.dedicatedVideo.family !== "omni")) parameters.watermark = dedicatedOptions.watermark;
       const uploads = imageBusinessAssets.filter(asset => asset.type === "image");
       const clips = imageBusinessAssets.filter(asset => asset.type === "video");
       if (uploads.length) parameters.businessAssetIds = uploads.map(asset => asset.uploadId!);
@@ -664,7 +664,7 @@ export default function BusinessWorkspace() {
       if (audioIds.length) parameters.businessAudioIds = audioIds;
       if (wan3 && personalVideoIds.length) parameters.personalVideoIds = [...personalVideoIds];
       if (wanPersonal && references.length) parameters.referenceOrder = references.map(reference => reference.key);
-      if (selected.dedicatedVideo.family !== "happywan" && selected.dedicatedVideo.family !== "kling4.5" && dedicatedOptions.seed.trim()) { const value = Number(dedicatedOptions.seed); if (!Number.isSafeInteger(value)) { setError(t.invalidRequest); return; } parameters.seed = value; }
+      if (selected.dedicatedVideo.family !== "happywan" && selected.dedicatedVideo.family !== "kling4.5" && selected.dedicatedVideo.family !== "omni" && dedicatedOptions.seed.trim()) { const value = Number(dedicatedOptions.seed); if (!Number.isSafeInteger(value)) { setError(t.invalidRequest); return; } parameters.seed = value; }
       if (selected.dedicatedVideo.family === "wan3.0" || selected.dedicatedVideo.family === "magi2" || wan22 || selected.dedicatedVideo.family === "wan2.7") parameters.prompt_extend = dedicatedOptions.promptExtend;
       if (selected.dedicatedVideo.family === "wan2.7" && dedicatedOptions.negativePrompt.trim()) parameters.negative_prompt = dedicatedOptions.negativePrompt.trim();
       if (selected.dedicatedVideo.aspectRatioFromSource) delete parameters.aspect_ratio;

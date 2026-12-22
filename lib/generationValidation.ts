@@ -6,6 +6,7 @@ import { videoResolutionsForModel, normalizeVideoResolution, videoConstraintFor,
 import { assertKlingVideoParameters, getKlingVideoModel } from "./klingVideo";
 import { assertMiniMaxVideoParameters, getMiniMaxVideoModel } from "./minimaxVideo";
 import { isGenerationPickerModel } from "./generationPickerModels";
+import { studioVideo } from "./studioVideo";
 const bad=()=>{throw new SirayaApiError(400,"生成參數不正確或包含未支援的欄位");};
 export function validateGeneration(body:Record<string,unknown>,kind:"image"|"video"|"text"|"imageEdit", workspace: "public" | "business" = "public") {
   const common=["model","prompt"];
@@ -16,7 +17,16 @@ export function validateGeneration(body:Record<string,unknown>,kind:"image"|"vid
   if(!body || typeof body!=="object" || Object.keys(body).some(k=>![...common,...keys].includes(k)))bad();
   if(typeof body.model!=="string"||!/^[a-zA-Z0-9._:-]{1,150}$/.test(body.model))bad();
   if (!isGenerationPickerModel(String(body.model))) bad();
-  if (/^kling(?:-|$)/i.test(String(body.model)) && kind !== "video") bad();
+  const studio = studioVideo(String(body.model));
+  if (studio && (kind !== "video" || String(body.prompt).length > studio.promptMaxChars ||
+    ((studio.family === "kling4.5" || studio.family === "omni") && body.generate_audio === false) ||
+    (studio.family !== "seedance26" && Array.isArray(body.providerAssetIds) && body.providerAssetIds.length))) bad();
+  const klingImage = /^kling-image-4\.0(?:-long)?$/.test(String(body.model));
+  if (/^kling(?:-|$)/i.test(String(body.model)) && kind !== (klingImage ? "image" : "video")) bad();
+  if (klingImage) {
+    body.size ??= String(body.model).endsWith("-long") ? "1K" : "2K";
+    if (Array.isArray(body.assetIds) && body.assetIds.length > 4) bad();
+  }
   if (getMiniMaxVideoModel(String(body.model)) && kind !== "video") bad();
   if(kind==="image"&&body.layer_decomposition===true&&body.prompt===undefined)body.prompt="";
   if(kind!=="text" && (typeof body.prompt!=="string"||(!body.prompt.trim()&&body.layer_decomposition!==true)||body.prompt.length>12000))bad();
@@ -31,7 +41,7 @@ export function validateGeneration(body:Record<string,unknown>,kind:"image"|"vid
     body[key]=value;
   };
   if(kind==="image") {
-    integer("n",1,1,10);
+    integer("n",1,1,klingImage || /^gemini-nano-banana-(?:2\.1|3)$/.test(String(body.model)) ? 1 : 10);
     if(body.layer_decomposition!==undefined&&typeof body.layer_decomposition!=="boolean")bad();
     validateLayerRequest(body);
     if(body.layer_decomposition!==true&&body.size!==undefined && (typeof body.size!=="string"|| !sizeOptionsFor(String(body.model)).includes(body.size)))bad();
@@ -58,7 +68,7 @@ export function validateGeneration(body:Record<string,unknown>,kind:"image"|"vid
     if (typeof body.resolution !== "string" || !resolutions.some(r => r === body.resolution)) {
       throw new SirayaApiError(400, `此模型僅支援 ${resolutions.join("、")}，請重新選擇解析度。`);
     }
-    if (/^kling(?:-|$)/i.test(String(body.model))) { try { assertKlingVideoParameters(body); } catch { bad(); } }
+    if (!studio && /^kling(?:-|$)/i.test(String(body.model))) { try { assertKlingVideoParameters(body); } catch { bad(); } }
     if (minimax) { try { assertMiniMaxVideoParameters(body); } catch { bad(); } }
     if(body.extra_body!==undefined){
       const extra=body.extra_body;

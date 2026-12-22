@@ -27,6 +27,7 @@ export function modelBadgeFor(id: string): ModelBadge {
   if (/claude/.test(stripped)) return { letter: "C", bg: "#30231f", fg: "#d7b8a8" };
   if (/deepseek/.test(stripped)) return { letter: "D", bg: "#16233d", fg: "#9bb8e8" };
   if (/\bseed\b|^seed-/.test(stripped)) return { letter: "S", bg: "#1c2f26", fg: "#b1cbbb" };
+  if (stripped === "magi-2") return { letter: "M2", bg: "#182538", fg: "#aacaff" };
   if (/kling/.test(stripped)) return { letter: "K", bg: "#2f1c1c", fg: "#ff9b7f" };
   if (/hailuo|minimax/.test(stripped)) return { letter: "M", bg: "#241a38", fg: "#c79bff" };
   if (/luma/.test(stripped)) return { letter: "L", bg: "#1c2f26", fg: "#7fe0ac" };

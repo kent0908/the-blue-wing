@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 function load(file, deps = {}) {
   const m = {exports:{}};
   const code = ts.transpileModule(fs.readFileSync(file,'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
-  new Function('require','module','exports',code)(id => {if(/i18n\/(tr|k)$/.test(String(id)))return {k:(s)=>s};if (!(id in deps)) throw Error(id);return deps[id]},m,m.exports);
+  new Function('require','module','exports',code)(id => {if(/i18n\/(tr|k)$/.test(String(id)))return {k:(s)=>s};if(id==='./studioVideo')return load('lib/studioVideo.ts',{'./businessSeedance':load('lib/businessSeedance.ts'),'./businessDedicatedVideo':load('lib/businessDedicatedVideo.ts')});if (!(id in deps)) throw Error(id);return deps[id]},m,m.exports);
   return m.exports;
 }
 const kling = load('lib/klingVideo.ts');
@@ -25,6 +25,9 @@ const matrix = [
     [p+'-Seedance-2.0',['480p','720p','1080p','4k']],
     [p+'-Seedance-2.5',['480p','720p','1080p']],
     ...['2.0-mini','2.0-fast'].map(v=>[p+'-Seedance-'+v,['480p','720p']])]),
+  ['SIRAYA-Seedance-2.6',['4k','1080p','720p']],
+  ['kling-4.5-preview',['1080p','480p']],
+  ['magi-2',['1080p']],
   ['veo-3.1-generate-001',['720p','1080p','4k']],
 ];
 for(const [model,expected] of matrix) {

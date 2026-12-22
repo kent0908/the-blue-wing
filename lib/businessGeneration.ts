@@ -413,7 +413,7 @@ async function persistBusinessMedia(source: string, row: BusinessGenerationRow, 
 }
 
 function usesVideoContentEndpoint(model: string) {
-  return ["veo-3.1-generate-001", "magi-2", "kling-4.5-preview", "SIRAYA-Seedance-2.6"].includes(model) || isHappyWanModel(model);
+  return ["veo-3.1-generate-001", "magi-2", "kling-4.5-preview", "SIRAYA-Seedance-2.6", "NSFW-Seedance-2.6", "gemini-omni-1.1-flash-preview"].includes(model) || isHappyWanModel(model);
 }
 
 function veoContentUrl(taskId: string) {

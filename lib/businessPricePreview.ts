@@ -15,7 +15,7 @@ export interface BusinessPriceSettings {
   rewrite: boolean;
 }
 
-export type BusinessPriceUnit = "second" | "inputSecond" | "videoTotal" | "image" | "request" | "input" | "output" | "imageInput" | "imageOutput" | "audioInput" | "videoInput" | "reasoning" | "cache" | "cacheAudio" | "cacheImage" | "cacheVideo" | "cacheWrite" | "cacheWrite5m" | "cacheWrite60m";
+export type BusinessPriceUnit = "second" | "inputSecond" | "videoTotal" | "image" | "referenceImage" | "request" | "input" | "output" | "imageInput" | "imageOutput" | "audioInput" | "videoInput" | "reasoning" | "cache" | "cacheAudio" | "cacheImage" | "cacheVideo" | "cacheWrite" | "cacheWrite5m" | "cacheWrite60m";
 interface PriceLine { unit: BusinessPriceUnit; price: string; scale: number }
 export interface PriceRule {
   labelAdjusted?: boolean;
@@ -34,14 +34,14 @@ export interface BusinessPricePreview {
 
 const units: Record<string, BusinessPriceUnit> = {
   output_video_seconds: "second", input_video_seconds: "inputSecond",
-  video_seconds: "second", video_total_duration: "videoTotal", image_generation: "image", request_count: "request", requests: "request", request: "request",
+  video_seconds: "second", video_total_duration: "videoTotal", image_generation: "image", input_image_count: "referenceImage", request_count: "request", requests: "request", request: "request",
   input_tokens: "input", output_tokens: "output", video_tokens: "output", output_video_tokens: "output",
   input_image_tokens: "imageInput", image_input_tokens: "imageInput", output_image_tokens: "imageOutput", image_output_tokens: "imageOutput",
   input_audio_tokens: "audioInput", input_video_tokens: "videoInput",
   reasoning_tokens: "reasoning", cache_read_tokens: "cache", cache_image_tokens: "cacheImage", cache_audio_tokens: "cacheAudio", cache_video_tokens: "cacheVideo",
   cache_write_tokens: "cacheWrite", "cache_write_tokens_(5_minutes)": "cacheWrite5m", "cache_write_tokens_(60_minutes)": "cacheWrite60m",
 };
-const tokenUnit = (unit: BusinessPriceUnit) => !["second", "inputSecond", "videoTotal", "image", "request"].includes(unit);
+const tokenUnit = (unit: BusinessPriceUnit) => !["second", "inputSecond", "videoTotal", "image", "referenceImage", "request"].includes(unit);
 const object = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const keyOf = (value: string) => value.trim().toLowerCase().replace(/[ -]+/g, "_");
@@ -110,7 +110,8 @@ function condition(value: unknown, settings: BusinessPriceSettings): boolean | u
   let actual: boolean | number | undefined;
   switch (keyOf(rule.attribute)) {
     case "video_resolution": actual = resolutionNumber(settings.resolution); break;
-    case "image_resolution": actual = imagePixels(settings.size); break;
+    case "long_image_page_type": if (settings.model === "kling-image-4.0-long") actual = 2; break;
+    case "image_resolution": actual = /^[124]K$/i.test(settings.size ?? "") ? parseInt(settings.size!) : imagePixels(settings.size); break;
     case "include_video_url": actual = settings.videoInput; break;
     case "include_output_audio": actual = settings.audio; break;
     case "include_motion_control":
@@ -165,6 +166,11 @@ function costsForRule(rule: PriceRule, settings: BusinessPriceSettings) {
       const inputSeconds = source ? input! : 0;
       return { ...cost("seconds", charge(output, settings.seconds) + (source ? timeCharge(source, inputSeconds) : BigInt(0))), inputSeconds };
     }
+  }
+  if (lines.length === 2 && settings.kind === "image" && /^kling-image-4\.0(?:-long)?$/.test(settings.model)
+      && settings.count === 1 && Number.isSafeInteger(settings.referenceCount) && settings.referenceCount >= 0) {
+    const result = lines.find(l => l.unit === "image"), source = lines.find(l => l.unit === "referenceImage");
+    if (result && source) return cost("images", charge(result, 1) + charge(source, settings.referenceCount));
   }
   if (lines.length === 1 && line.unit === "image" && settings.kind === "image" && positiveInt(settings.count) &&
       // Seedream Pro can add reference-image fees outside the displayed base rate.
