@@ -1,5 +1,7 @@
 "use client";
 
+import WorkflowAgent from "@/components/canvas/WorkflowAgent";
+
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -219,6 +221,7 @@ export default function BusinessWorkflows({ models = [] }: { models?: BusinessMo
         <label className={styles.search} htmlFor={searchId}><span className={styles.screenReader}>{t.search}</span><input id={searchId} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={t.search} disabled={workflows === null} /></label>
         <button className={styles.workflowPrimary} type="button" onClick={() => openDialog({ kind: "create" })}><IconPlus className={styles.workflowActionIcon} />{t.create}</button>
       </header>
+      <WorkflowAgent models={models} />
       <div className={styles.featuredTemplate}>
         <div>
           <p className={styles.templateLabel}>{t.officialDrama}</p>

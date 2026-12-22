@@ -1,4 +1,6 @@
 "use client";
+
+import WorkflowAgent from "@/components/canvas/WorkflowAgent";
 import Image from "next/image";
 import styles from "./gallery.module.css";
 import CanvasVideoPreview from "@/components/canvas/CanvasVideoPreview";
@@ -295,6 +297,7 @@ export default function CanvasHomePage() {
             </button>
           </div>
         </header>
+        <WorkflowAgent />
 
         {error && <p role="alert" className={styles.error}>{tr(error)}</p>}
 

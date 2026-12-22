@@ -8,6 +8,7 @@ let state, index, locale = 'zh-Hant', calls = [], response = { ok: true };
 const jsx = (type, props, key) => ({ type, props: props || {}, key });
 const mockLink = function Link() {};
 const mocks = {
+  '@/components/canvas/WorkflowAgent': () => null,
   'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: Symbol('Fragment') },
   react: { useCallback: fn => fn, useEffect() {}, useRef: value => ({ current: value }), useState(initial) { const key = index++; if (!(key in state)) state[key] = initial; return [state[key], value => { state[key] = typeof value === 'function' ? value(state[key]) : value; }]; } },
   'next/navigation': { useRouter: () => ({ push() {} }) },

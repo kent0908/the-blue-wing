@@ -118,7 +118,7 @@ export async function runNode(
       n: 1,
       size: validSizes.includes(requestedSize) ? requestedSize : validSizes[0],
       response_format: "url",
-      quality: node.data.quality || "high",
+      ...(/^gpt-image-/i.test(String(node.data.model)) ? { quality: node.data.quality || "high" } : {}),
     };
     if (refAssetIds.length) body.assetIds = refAssetIds;
     if (refUrls.length) body.image = refUrls;
@@ -149,6 +149,7 @@ export async function runNode(
       seconds: Math.max(constraint.minSeconds, Math.min(Number(node.data.seconds) || 5, constraint.maxSeconds)),
       resolution: constraint.resolutions.includes(requestedResolution) ? requestedResolution : constraint.resolutions[0],
     };
+    if (node.data.mode === "image-to-video" && refAssetIds.length + refUrls.length === 1) body.generationMode="image-to-video";
     if (supportsSeedanceNativeAudio(String(node.data.model)) && typeof node.data.generate_audio === "boolean") {
       body.generate_audio = node.data.generate_audio;
     }

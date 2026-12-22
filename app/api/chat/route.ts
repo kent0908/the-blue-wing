@@ -45,6 +45,10 @@ export async function POST(req: NextRequest) {
 
     const retail={maxTokens:body.max_tokens,inputBound:inputTokenBudget(body.messages)};
     const cost = await creditCost({ kind:"text",model:String(body.model),...retail });
+    const expected = req.headers.get("x-blue-wing-expected-credits");
+    if (expected !== null && expected !== String(cost)) {
+      return NextResponse.json({error:{code:"stale_quote", message:"點數已變更，請重新預覽並確認"}},{status:409});
+    }
     const balance = await getBalance(user.id);
     if (balance < cost) {
       return NextResponse.json(

@@ -12,6 +12,7 @@ const {default:BusinessWorkflows,businessStarterGraph}=load('components/business
   'next/link':function FixtureLink(){},'next/navigation':{useRouter:()=>({push(){throw Error('Rendering cannot navigate');}})},
   '@/components/Icons':{IconCanvas:function FixtureCanvas(){},IconPlus:function FixturePlus(){}},
   '@/lib/i18n/client':{useLocale:()=>locale},'@/lib/i18n/businessWorkflows':{businessWorkflowsCopy,workflowText},
+  '@/components/canvas/WorkflowAgent':()=>null,
   '@/lib/canvas/shortDramaTemplate':{shortDramaTemplate},
   './BusinessWorkflows.module.css':new Proxy({},{get:(_target,key)=>String(key)}),
 });
