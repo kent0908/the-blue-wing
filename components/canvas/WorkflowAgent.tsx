@@ -91,8 +91,15 @@ export default function WorkflowAgent({models}:{models?:BusinessModel[]}) {
         setDraft(compilePlan(raw,catalog,business));setBrief("");
         requestAnimationFrame(()=>{
           const panel=preview.current;
-          panel?.focus({preventScroll:true});
-          panel?.scrollIntoView({block:"start"});
+          if(!panel) return;
+          panel.focus({preventScroll:true});
+          // The app shell has nested scrollers. Keep the workspace header in view.
+          for(let parent=panel.parentElement;parent && parent!==document.body;parent=parent.parentElement){
+            if(!["auto","scroll"].includes(getComputedStyle(parent).overflowY) || parent.scrollHeight<=parent.clientHeight) continue;
+            const offset=panel.getBoundingClientRect().top-parent.getBoundingClientRect().top;
+            parent.scrollBy({top:offset-16,behavior:"instant"});
+            break;
+          }
         });
       }catch(e){
         const reason=e instanceof Error?e.message:"";

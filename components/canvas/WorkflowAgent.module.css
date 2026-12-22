@@ -54,11 +54,8 @@
 .agent :is(button,input,textarea,select):focus-visible { outline:2px solid #b5e8da; outline-offset:2px; }
 .receipt,.error { margin:12px 0 0; }
 .error { color:#ffbba5; }
-.preview { margin-top:22px; outline:none; scroll-margin-top:90px; }
-.agent :is(textarea,input,button,select) { scroll-margin-block:90px; }
-@media (max-width:1079px) {
-  .agent[data-business="true"] :is(.preview,textarea,input,button,select) { scroll-margin-top: min(270px,35vh); }
-}
+.preview { margin-top:22px; outline:none; }
+.agent :is(textarea,input,button,select) { scroll-margin-block:16px; }
 .preview ol { list-style:none; margin:18px 0; padding:0; }
 .preview li { position:relative; padding:0 0 16px 34px; }
 .preview li:last-child { padding-bottom:0; }
