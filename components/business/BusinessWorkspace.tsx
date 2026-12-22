@@ -963,7 +963,17 @@ export default function BusinessWorkspace() {
     </BusinessDialog>}
     {confirmation ? <BusinessDialog title={t.confirmTitle} busy={submitting} onClose={() => setConfirmation(null)}>
       <p>{t.confirmText}</p><p className={styles.note}>{promptReviewCopy(locale).notice}</p>
-      <BusinessPricePreview key={confirmation.clientRequestId} requestId={confirmation.clientRequestId} onSettled={setPreviewedRequest} locale={locale} settings={{
+      <BusinessPricePreview key={confirmation.clientRequestId} requestId={confirmation.clientRequestId} onSettled={setPreviewedRequest} locale={locale}
+        onPending={() => setPreviewedRequest(null)}
+        duration={confirmation.kind === "video" ? {
+          min: selected?.minSeconds, max: selected?.maxSeconds, fallback: selected?.defaultSeconds,
+          editing: confirmation.parameters.mode === "video-edit",
+          clips: [
+            ...(confirmation.parameters.personalVideoIds ?? []).map(id => personalVideos.find(asset => asset.id === id)?.src ?? ""),
+            ...(confirmation.parameters.businessVideoIds ?? []).map(id => `/api/business/provider-assets/uploads/${encodeURIComponent(id)}/preview`),
+            ...(confirmation.parameters.providerAssets ?? []).filter(asset => asset.type === "video").map(asset => `/api/business/provider-assets/${encodeURIComponent(asset.id)}/preview`),
+          ],
+        } : undefined} settings={{
         model: confirmation.parameters.model, kind: confirmation.kind, seconds: confirmation.parameters.seconds,
         resolution: confirmation.parameters.resolution, aspect: confirmation.parameters.aspect_ratio,
         size: confirmation.parameters.size, count: confirmation.parameters.n, audio: confirmation.parameters.generate_audio,

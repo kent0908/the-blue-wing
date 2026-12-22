@@ -21,6 +21,12 @@ export async function POST(req: NextRequest) {
     const settings: BusinessPriceSettings = { model: body.model, kind: body.kind, videoInput: body.videoInput,
       referenceCount: body.referenceCount, rewrite: body.rewrite, audio: body.audio };
     if (typeof body.seconds === "number" && Number.isSafeInteger(body.seconds) && body.seconds >= -1 && body.seconds <= 120) settings.seconds = body.seconds;
+    if (body.inputSeconds !== undefined) {
+      if (!body.videoInput || body.kind !== "video" || typeof body.inputSeconds !== "number" ||
+          !Number.isFinite(body.inputSeconds) || body.inputSeconds < 0.001 || body.inputSeconds > 3600)
+        throw new BusinessError("invalid_parameters", 400);
+      settings.inputSeconds = Math.round(body.inputSeconds * 1000) / 1000;
+    }
     if (typeof body.count === "number" && Number.isSafeInteger(body.count) && body.count > 0 && body.count <= 50) settings.count = body.count;
     for (const field of ["resolution", "aspect", "size"] as const) {
       const val = body[field];

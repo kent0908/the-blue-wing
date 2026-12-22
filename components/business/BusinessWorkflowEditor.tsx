@@ -163,14 +163,15 @@ export default function BusinessWorkflowEditor({ id }: { id: string }) {
           const node = graph.nodes.find(item => item.id === id)!;
           const model = models.find(item => item.id === node.data.model && item.modality === node.type);
           const row: WorkflowReviewNode = { node, label: model?.displayName ?? (node.type === "text" ? t.prompt : node.type === "loadImage" ? t.references : tr("3D 導演台")) };
-          // Input-dependent prices remain unknown until upstream output exists.
-          // Only quote fully specified, reference-free nodes; never infer a zero fee.
-          if (model && (node.type === "image" || node.type === "video") && !graph.edges.some(edge => edge.toNode === id && edge.toPort === "image")) {
+          // A connected still image does not add billable video seconds.
+          // Image models may charge per reference, so keep their existing guard.
+          const hasImage = graph.edges.some(edge => edge.toNode === id && edge.toPort === "image");
+          if (model && (node.type === "video" || (node.type === "image" && !hasImage))) {
             const video = node.type === "video";
             const size = model.sizes?.includes(String(node.data.size)) ? String(node.data.size) : model.sizes?.[0];
             const seconds = Number(node.data.seconds);
             if (!video || Number.isSafeInteger(seconds) && seconds > 0 && model.resolutions?.includes(String(node.data.resolution)) && model.aspectRatios?.includes(String(node.data.aspect_ratio))) {
-              row.settings = { model: model.id, kind: node.type, count: 1, size, seconds: video ? seconds : undefined, resolution: video ? String(node.data.resolution) : undefined, aspect: video ? String(node.data.aspect_ratio) : undefined, audio: model.supportsAudio ? !!model.nativeAudioOnly || node.data.generate_audio === true : false, referenceCount: 0, videoInput: false, rewrite: false };
+              row.settings = { model: model.id, kind: node.type, count: 1, size, seconds: video ? seconds : undefined, resolution: video ? String(node.data.resolution) : undefined, aspect: video ? String(node.data.aspect_ratio) : undefined, audio: model.supportsAudio ? !!model.nativeAudioOnly || node.data.generate_audio === true : false, referenceCount: hasImage ? 1 : 0, videoInput: false, rewrite: false };
             }
           }
           return row;

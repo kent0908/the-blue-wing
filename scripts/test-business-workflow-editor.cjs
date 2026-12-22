@@ -72,19 +72,33 @@ await test('static wrapper contract gives the absolute-node canvas a definite he
 const jsx=(type,props,key)=>({type,props:props??{},key});const flatten=value=>value==null||typeof value==='boolean'?[]:Array.isArray(value)?value.flatMap(flatten):typeof value==='object'?[value,...flatten(value.props?.children)]:[value];
 const CanvasMarker=function CanvasMarker(){};let hookIndex=0,wrapperState={},observedEffects=[];
 const mockImports={
+  '@/lib/modelNew':loadPure('lib/modelNew.ts'),
+  '@/lib/i18n/businessPromptReview':{promptReviewCopy:()=>({notice:'Review'})},
+  '@/lib/i18n/studioDesign':{studioDesignCopy:()=>({})},
+  './BusinessPricePreview':function QuoteMarker(){},
   'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:Symbol('Fragment')},react:{useCallback:fn=>fn,useEffect:(effect,deps)=>{observedEffects.push({effect,deps});},useMemo:fn=>fn(),useState:initial=>{const index=hookIndex++;return[Object.hasOwn(wrapperState,index)?wrapperState[index]:index===0?{access:{account:{status:'approved'},keyConfigured:false},workflow,models:[]}:initial,value=>{wrapperState[index]=typeof value==='function'?value(wrapperState[index]):value;}];}},
   'next/dynamic':()=>CanvasMarker,'next/link':function LinkMarker(){},'@vercel/blob/client':{upload(){throw Error('Render cannot upload');}},
-  '@/lib/i18n/client':{useLocale:()=> 'zh-Hant'},'@/lib/i18n/businessWorkflows':{businessWorkflowsCopy,workflowText},
+  '@/lib/i18n/client':{useLocale:()=> 'zh-Hant',useTr:()=>text=>text},'@/lib/i18n/businessWorkflows':{businessWorkflowsCopy,workflowText},
   '@/lib/canvas/types':{defaultNodeData:()=>({})},'@/lib/canvas/businessEngine':{createBusinessCanvasRunner:()=>()=>{throw Error('Render or review cannot run paid jobs');}},'@/lib/canvas/businessPreflight':{assertBusinessCanvasPreflight(){}},
   './BusinessAssets':function AssetMarker(){},'./BusinessDialog':function DialogMarker(){},'./BusinessGenerationReceipt':function ReceiptMarker(){},
   './BusinessWorkflowEditor.module.css':{__esModule:true,default:new Proxy({},{get:(_target,key)=>String(key)})},
 };
+const reviewModule={exports:{}};
+new Function('require','module','exports',ts.transpileModule(fs.readFileSync(path.join(root,'components/business/BusinessWorkflowReview.tsx'),'utf8'),
+  {compilerOptions:{...options,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText)(name=>mockImports[name],reviewModule,reviewModule.exports);
+mockImports['./BusinessWorkflowReview']=reviewModule.exports;
 const wrapperModule={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(path.join(root,'components/business/BusinessWorkflowEditor.tsx'),'utf8'),{compilerOptions:{...options,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText)(name=>{if(Object.hasOwn(mockImports,name))return mockImports[name];throw Error('Unhandled wrapper fixture import '+name);},wrapperModule,wrapperModule.exports);
 await test('actual wrapper places the shared editor in its dedicated flex stage and isolates business runtime',()=>{hookIndex=0;const tree=wrapperModule.exports.default({id}),nodes=flatten(tree);assert.equal(tree.props.className,'editor');const stage=nodes.find(node=>node.props?.className==='stage');assert.ok(stage);const canvas=flatten(stage).find(node=>node.type===CanvasMarker);assert.ok(canvas);assert.equal(canvas.key,id);assert.equal(canvas.props.workflowId,id);assert.equal(canvas.props.runtime.apiBasePath,'/api/business/workflows');assert.equal(canvas.props.runtime.backHref,'/business?tab=workflows');assert.ok(nodes.some(node=>node.type==='aside'&&node.props.className==='ledger'));});
 await test('a route ID change never renders a stale graph under another workflow ID',()=>{hookIndex=0;const nodes=flatten(wrapperModule.exports.default({id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'}));assert.equal(nodes.some(node=>node.type===CanvasMarker),false);assert.ok(nodes.some(node=>node.props?.role==='status'));});
 const paidGraph={nodes:[{id:'paid',type:'image',x:0,y:0,data:{model:'own-image',prompt:'blue feather',size:'1024x1024'}}],edges:[]};
 function resetReview(keyConfigured=true){wrapperState={0:{access:{account:{status:'approved'},keyConfigured},workflow,models:[{id:'own-image',displayName:'Own image',modality:'image',nsfw:false,supportsReferences:false}]},1:'',2:[],3:null};}
-function renderReview(){hookIndex=0;observedEffects=[];const tree=wrapperModule.exports.default({id});return{nodes:flatten(tree),effects:observedEffects};}
+function renderReview(){
+  hookIndex=0;observedEffects=[];
+  const nodes=flatten(wrapperModule.exports.default({id}));
+  const review=nodes.find(node=>node.type===reviewModule.exports.default);
+  if(review)nodes.push(...flatten(review.type(review.props)));
+  return {nodes,effects:observedEffects};
+}
 await test('choosing a granted first-frame model preserves supported short film settings and falls back to valid options',()=>{
   resetReview();
   const model={id:'own-video',displayName:'Own video',modality:'video',nsfw:false,supportsReferences:true,seedance:{modes:['image-to-video']},defaultSeconds:5,minSeconds:4,maxSeconds:15,aspectRatios:['16:9'],resolutions:['480p','720p']};

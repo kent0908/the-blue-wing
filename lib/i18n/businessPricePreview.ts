@@ -3,7 +3,13 @@ import { simplifyChinese } from "./simplifyChinese";
 
 const zh = {
   title: "費用預覽",
-  loading: "正在查詢 SIRAYA 牌價…",
+  loading: "正在計算費用…",
+  videoEstimate: "本支影片預估", output: "生成", input: "參照影片", inputSecond: "每秒輸入影片",
+  adjusted: "供應商的費率條件有衝突，依解析度及音訊標示試算。",
+  inputDuration: "無法讀取參照影片長度。請填入所有影片的總秒數以試算。",
+  inputLabel: "參照影片總秒數", outputLabel: "預估成片秒數", autoNote: "自動片長，調整試算秒數不會改變生成設定。",
+  adaptive: "自動畫幅暫按 16:9 估算", minimum: "含影片時，供應商可能套用最低 Token 用量。",
+  audioOn: "有聲", audioOff: "無聲", breakdown: "計費明細",
   estimate: "預估總額",
   perUnit: "適用的牌價",
   rateDetails: "查看單價",
@@ -20,7 +26,13 @@ const zh = {
 type Copy = typeof zh;
 const en: Copy = {
   title: "Price preview",
-  loading: "Checking SIRAYA list prices…",
+  loading: "Calculating cost…",
+  videoEstimate: "Estimated cost per clip", output: "Output", input: "Video input", inputSecond: "Per input video second",
+  adjusted: "Conflicting provider rules. Estimated using the resolution and audio labels.",
+  inputDuration: "Could not read the video length. Enter the combined length of all input clips to estimate the cost.",
+  inputLabel: "Total input seconds", outputLabel: "Estimated output seconds", autoNote: "Automatic duration. Changing the estimate leaves your generation settings unchanged.",
+  adaptive: "Auto aspect ratio estimated at 16:9", minimum: "A minimum token charge may apply to video inputs.",
+  audioOn: "With audio", audioOff: "Silent", breakdown: "Cost breakdown",
   estimate: "Estimated total",
   perUnit: "Applicable list rates",
   rateDetails: "View unit rates",
@@ -36,7 +48,13 @@ const en: Copy = {
 };
 const ja: Copy = {
   title: "料金プレビュー",
-  loading: "SIRAYA の標準料金を確認中…",
+  loading: "料金を計算中…",
+  videoEstimate: "この動画の見積額", output: "出力", input: "参照動画", inputSecond: "入力動画 1 秒あたり",
+  adjusted: "料金条件に不一致があるため、解像度と音声の表示をもとに試算しています。",
+  inputDuration: "参照動画の長さを取得できません。合計秒数を入力してください。",
+  inputLabel: "参照動画の合計秒数", outputLabel: "出力の想定秒数", autoNote: "長さは自動です。見積もりの秒数を変えても生成設定は変わりません。",
+  adaptive: "自動画面比率は 16:9 で試算", minimum: "動画入力時は最低トークン数が適用される場合があります。",
+  audioOn: "音声あり", audioOff: "音声なし", breakdown: "料金の内訳",
   estimate: "見積もり合計",
   perUnit: "適用される標準単価",
   rateDetails: "単価を見る",

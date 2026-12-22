@@ -65,6 +65,8 @@
 [data-business-workspace] .check { min-height: 44px; align-items: center; font-size: 14px; }
 [data-business-workspace] .check input { margin: 0; width: 18px; height: 18px; }
 [data-business-workspace] .dialog { background: #191b1d; border-color: #51575c; border-radius: 12px; }
+[data-business-workspace] .dialog:has(.pricePreview) { margin: auto; max-height: 92dvh; }
+[data-business-workspace] .dialog:has(> .pricePreview) .dialogActions { position: sticky; bottom: -1px; background: #191b1d; padding: 10px 0; border-top: 1px solid #38433f; }
 [data-business-workspace] .dialog::backdrop { background: #000b; backdrop-filter: none; }
 [data-business-workspace] .dialog h2 { font: 650 22px/1.35 system-ui, sans-serif; }
 [data-business-workspace] .dialog p, [data-business-workspace] .dialog dl { color: #d0d4d7; font-size: 14px; line-height: 1.5; }
@@ -79,6 +81,9 @@
 .quoteHeading a { font-size: 12px; color: #b9d8cc; text-underline-offset: 3px; }
 .quoteTotal { margin-top: 10px; color: #d7e6de; font-size: 13px; }
 .quoteTotal strong { font-size: clamp(18px, 4vw, 24px); color: #edf9f2; font-variant-numeric: tabular-nums; }
+.quoteDuration { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 10px; font-size: 13px; }
+.quoteDuration input { box-sizing: border-box; width: 6em; min-height: 44px; padding: 6px; border: 1px solid #54685f; border-radius: 6px; background: #101815; color: inherit; font-size: 16px; }
+.quoteTotal strong { max-width: 100%; overflow-wrap: anywhere; }
 .pricePreview p { margin: 6px 0 0; text-wrap: pretty; }
 .pricePreview details { margin-top: 8px; font-size: 13px; }
 .pricePreview summary { cursor: pointer; color: #b9d8cc; }

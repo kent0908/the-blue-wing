@@ -3,6 +3,8 @@ export interface BusinessPriceSettings {
   model: string;
   kind: "image" | "video" | "text";
   seconds?: number;
+  /** Sum of decoded clip lengths. Never infer this from the number of images. */
+  inputSeconds?: number;
   resolution?: string;
   aspect?: string;
   size?: string;
@@ -13,21 +15,25 @@ export interface BusinessPriceSettings {
   rewrite: boolean;
 }
 
-export type BusinessPriceUnit = "second" | "videoTotal" | "image" | "request" | "input" | "output" | "imageInput" | "imageOutput" | "audioInput" | "videoInput" | "reasoning" | "cache" | "cacheAudio" | "cacheImage" | "cacheVideo" | "cacheWrite" | "cacheWrite5m" | "cacheWrite60m";
+export type BusinessPriceUnit = "second" | "inputSecond" | "videoTotal" | "image" | "request" | "input" | "output" | "imageInput" | "imageOutput" | "audioInput" | "videoInput" | "reasoning" | "cache" | "cacheAudio" | "cacheImage" | "cacheVideo" | "cacheWrite" | "cacheWrite5m" | "cacheWrite60m";
 interface PriceLine { unit: BusinessPriceUnit; price: string; scale: number }
 export interface PriceRule {
+  labelAdjusted?: boolean;
   conditions: unknown[];
   lines: PriceLine[];
   complete: boolean;
 }
 export interface BusinessPricePreview {
+  labelAdjusted?: boolean;
   currency: "USD";
   total?: { low: string; high: string; basis: "seconds" | "images" | "videoTokens" | "request" };
+  video?: { seconds: number; inputSeconds?: number; tokens?: number; estimate: string; assumedAspect?: string };
   rates: { unit: BusinessPriceUnit; low: string; high: string }[];
-  reason?: "duration" | "usage" | "settings" | "unavailable";
+  reason?: "duration" | "usage" | "settings" | "unavailable" | "inputDuration";
 }
 
 const units: Record<string, BusinessPriceUnit> = {
+  output_video_seconds: "second", input_video_seconds: "inputSecond",
   video_seconds: "second", video_total_duration: "videoTotal", image_generation: "image", request_count: "request", requests: "request", request: "request",
   input_tokens: "input", output_tokens: "output", video_tokens: "output", output_video_tokens: "output",
   input_image_tokens: "imageInput", image_input_tokens: "imageInput", output_image_tokens: "imageOutput", image_output_tokens: "imageOutput",
@@ -35,7 +41,7 @@ const units: Record<string, BusinessPriceUnit> = {
   reasoning_tokens: "reasoning", cache_read_tokens: "cache", cache_image_tokens: "cacheImage", cache_audio_tokens: "cacheAudio", cache_video_tokens: "cacheVideo",
   cache_write_tokens: "cacheWrite", "cache_write_tokens_(5_minutes)": "cacheWrite5m", "cache_write_tokens_(60_minutes)": "cacheWrite60m",
 };
-const tokenUnit = (unit: BusinessPriceUnit) => !["second", "videoTotal", "image", "request"].includes(unit);
+const tokenUnit = (unit: BusinessPriceUnit) => !["second", "inputSecond", "videoTotal", "image", "request"].includes(unit);
 const object = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const keyOf = (value: string) => value.trim().toLowerCase().replace(/[ -]+/g, "_");
@@ -70,7 +76,21 @@ export function priceRules(value: unknown, source: "public" | "console"): PriceR
       if (!unit || typeof price !== "string" || toDecimal(price) === null || !Number.isSafeInteger(scale) || scale < 1 || scale > 1e9) return [];
       return [{ unit, price, scale }];
     });
-    return [{ conditions: rule.conditions, lines, complete: lines.length > 0 && fields.length === lines.length }];
+    const complete = lines.length > 0 && fields.length === lines.length;
+    const conditions = rule.conditions;
+    // Two public Kling rows contradict their own tier labels. Match only those
+    // exact shapes, preserve the provider's price, and disclose the assumption.
+    if (source === "public" && conditions.length === 2 && lines.length === 1 && lines[0].unit === "second") {
+      const [resolution, flag] = conditions.map(object);
+      if (resolution?.attribute === "Video Resolution" && resolution.operator === "eq" && resolution.value === "1080" &&
+          flag?.operator === "eq" && flag.value === "false") {
+        if (model.code === "kling-3.0" && rule.name === "resolution=720 (no native audio)" && flag.attribute === "Include Output Audio")
+          return [{ conditions: [{ ...resolution, value: "720" }, flag], lines, complete, labelAdjusted: true }];
+        if (model.code === "kling-2.6" && rule.name === "resolution=1080 (no native audio)" && flag.attribute === "Include Motion Control")
+          return [{ conditions: [...conditions, { ...flag, attribute: "Include Output Audio" }], lines, complete, labelAdjusted: true }];
+      }
+    }
+    return [{ conditions, lines, complete }];
   });
 }
 
@@ -116,9 +136,8 @@ function condition(value: unknown, settings: BusinessPriceSettings): boolean | u
   }
 }
 
-// BytePlus Seedance 2.5 pixel table and token estimate at 24 fps. The dimensions
-// and FPS are an estimation basis, not a guarantee about a returned video.
-const seedance25Dimensions: Record<string, Record<string, [number, number]>> = {
+// Estimate at 24 fps. 4K uses double the 1080p dimensions on both axes.
+const seedanceDimensions: Record<string, Record<string, [number, number]>> = {
   "480p": { "16:9": [854, 480], "4:3": [752, 560], "1:1": [640, 640], "3:4": [560, 752], "9:16": [480, 854], "21:9": [992, 432] },
   "720p": { "16:9": [1280, 720], "4:3": [1112, 834], "1:1": [960, 960], "3:4": [834, 1112], "9:16": [720, 1280], "21:9": [1470, 630] },
   "1080p": { "16:9": [1920, 1080], "4:3": [1664, 1248], "1:1": [1440, 1440], "3:4": [1248, 1664], "9:16": [1080, 1920], "21:9": [2206, 946] },
@@ -133,27 +152,45 @@ function costsForRule(rule: PriceRule, settings: BusinessPriceSettings) {
   if (!line) return;
   const charge = (price: PriceLine, count: number) => toDecimal(price.price)! * BigInt(count) / BigInt(price.scale);
   const cost = (basis: NonNullable<BusinessPricePreview["total"]>["basis"], amount: bigint) => ({ basis, amounts: [amount] });
-  // Wan 3.0's output-seconds meter is distinct from the combined-duration meter.
-  const fixedWanOutput = /^wan3\.0-video(?:-(?:prime(?:-pro)?|pro))?(?:-spicy)?$/.test(settings.model) && line.unit === "second";
-  if (lines.length === 1 && (line.unit === "second" || line.unit === "videoTotal") && settings.kind === "video" && positiveInt(settings.seconds) && (!settings.videoInput || fixedWanOutput))
-    return cost("seconds", charge(line, settings.seconds));
+  const input = settings.videoInput ? settings.inputSeconds : 0;
+  const knownInput = input !== undefined && Number.isFinite(input) && (settings.videoInput ? input > 0 : input === 0);
+  // Keep sub-second references in milliseconds to avoid rounding each clip up.
+  const timeCharge = (row: PriceLine, seconds: number) => charge(row, Math.round(seconds * 1000)) / BigInt(1000);
+  if (settings.kind === "video" && positiveInt(settings.seconds)) {
+    if (lines.length === 1 && line.unit === "videoTotal" && knownInput)
+      return { ...cost("seconds", timeCharge(line, settings.seconds + input)), inputSeconds: input };
+    const output = lines.find(row => row.unit === "second");
+    const source = lines.find(row => row.unit === "inputSecond");
+    if (output && lines.length === (source ? 2 : 1) && (!source || knownInput)) {
+      const inputSeconds = source ? input! : 0;
+      return { ...cost("seconds", charge(output, settings.seconds) + (source ? timeCharge(source, inputSeconds) : BigInt(0))), inputSeconds };
+    }
+  }
   if (lines.length === 1 && line.unit === "image" && settings.kind === "image" && positiveInt(settings.count) &&
       // Seedream Pro can add reference-image fees outside the displayed base rate.
       !(settings.model.toLowerCase() === "dola-seedream-5.0-pro" && settings.referenceCount > 1))
     return cost("images", charge(line, settings.count));
   if (lines.length === 1 && line.unit === "request") return cost("request", charge(line, 1));
 
-  const table = seedance25Dimensions[settings.resolution?.toLowerCase() ?? ""];
+  const uhd = resolutionNumber(settings.resolution) === 2160;
+  const table = seedanceDimensions[uhd ? "1080p" : settings.resolution?.toLowerCase() ?? ""];
   const fixed = table?.[settings.aspect ?? ""];
-  const dimensions = fixed ? [fixed] : table && settings.aspect === "adaptive" ? Object.values(table) : [];
-  if (settings.kind === "video" && /^(?:siraya-|nsfw-(?:siraya-)?)seedance-2\.5$/i.test(settings.model) &&
-      !settings.videoInput && dimensions.length && positiveInt(settings.seconds)) {
+  const adaptive = !settings.aspect || settings.aspect === "adaptive";
+  const dimensions = fixed ? [fixed] : table && adaptive ? Object.values(table) : [];
+  if (settings.kind === "video" && /^(?:(?:siraya|nsfw|bytedance)-)*seedance-(?:1\.[05]-pro(?:-fast)?|2\.[056](?:-fast|-mini|-flash)?)$/i.test(settings.model) &&
+      knownInput && dimensions.length && positiveInt(settings.seconds)) {
     const outputs = lines.filter(row => row.unit === "output");
     const output = outputs[0];
     if (outputs.length !== 1 || !lines.every(row => row === output || (row.unit === "reasoning" &&
         row.scale === output.scale && toDecimal(row.price) === toDecimal(output.price)))) return;
-    const amounts = dimensions.map(([w, h]) => charge(output, Math.ceil(w * h * 24 * settings.seconds! / 1024)));
-    return { basis: "videoTokens" as const, amounts };
+    // Observed Seedance 2.6 UHD receipts include the endpoint frame for
+    // text/image prompts (8 s = 1,563,300 tokens at 3840×2160). Limit this
+    // calibration to that path until other modes have matching receipts.
+    const endpoint = uhd && !settings.videoInput && /^siraya-seedance-2\.6$/i.test(settings.model) ? 1 : 0;
+    const frames = 24 * (settings.seconds + input) + endpoint;
+    const tokens = dimensions.map(([w, h]) => Math.ceil(w * h * (uhd ? 4 : 1) * frames / 1024));
+    return { basis: "videoTokens" as const, amounts: tokens.map(n => charge(output, n)), inputSeconds: input,
+      tokens: tokens[0], assumedAspect: adaptive ? "16:9" : undefined };
   }
 }
 
@@ -179,8 +216,17 @@ export function estimateBusinessPrice(settings: BusinessPriceSettings, rules: Pr
     totals.every(cost => cost?.basis === first.basis)
     ? { basis: first.basis, ...range(totals.flatMap(cost => cost!.amounts)) } : undefined;
   const rates = Array.from(ranges, ([unit, prices]) => ({ unit, ...range(prices) }));
+  // Do not pick the first row of overlapping or unverified tariff conditions.
+  const video = total && first && "inputSeconds" in first && candidates.every(c => c.matches.every(m => m === true)) &&
+    totals.every(cost => cost?.amounts[0] === first.amounts[0]) ? {
+      estimate: decimal(first.amounts[0]), seconds: settings.seconds!, inputSeconds: first.inputSeconds || undefined,
+      ...("tokens" in first ? { tokens: first.tokens, assumedAspect: first.assumedAspect } : {}),
+    } : undefined;
   const reason = total ? undefined : rates.length === 0 ? "unavailable"
     : settings.kind === "video" && !positiveInt(settings.seconds) ? "duration"
+    : settings.kind === "video" && settings.videoInput && !settings.inputSeconds && rates.some(r => ["videoTotal", "inputSecond", "output"].includes(r.unit)) ? "inputDuration"
     : settings.kind === "video" || settings.rewrite ? "settings" : "usage";
-  return { currency: "USD", total, rates, reason };
+  const labelAdjusted = rules.some(rule => rule.labelAdjusted) && (settings.model === "kling-3.0"
+    ? settings.audio === false && ["720p", "1080p"].includes(settings.resolution ?? "") : settings.resolution === "1080p");
+  return { currency: "USD", total, video, rates, reason, labelAdjusted };
 }

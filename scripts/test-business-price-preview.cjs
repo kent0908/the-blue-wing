@@ -16,6 +16,44 @@ const rules = calc.priceRules({ pricing: [
   tier([predicate('Video Resolution', 'gt', '720'), predicate('Include Video URL', 'eq', 'true')], units('Output Tokens', '7.00')),
 ] }, 'public');
 const price = (change, schedule = rules) => calc.estimateBusinessPrice({ ...settings, ...change }, schedule);
+const schedule = (...meters) => calc.priceRules({pricing:[tier([], ...meters)]},'public');
+// Regression cases checked against settled generation receipts. Synthetic
+// schedules keep this test independent of live credentials and price changes.
+const uhd = schedule(units('Output Tokens','5'),units('Reasoning Tokens','5'));
+for (const [seconds, tokens, dollars] of [[5,980100,4.9005],[8,1563300,7.8165],[9,1757700,8.7885],[10,1952100,9.7605],[12,2340900,11.7045]]) {
+  const quote = price({model:'SIRAYA-Seedance-2.6',resolution:'4k',seconds}, uhd);
+  assert.equal(quote.video.tokens,tokens);
+  assert.equal(Number(quote.video.estimate),dollars);
+}
+assert.equal(price({model:'SIRAYA-Seedance-2.6',resolution:'4k',aspect:'adaptive'},uhd).video.assumedAspect,'16:9');
+const perSecond = schedule(units('Output Video Seconds','0.246','1'));
+assert.equal(Number(price({model:'kling-4.5-preview',seconds:10},perSecond).video.estimate),2.46);
+assert.equal(Number(price({model:'magi-2',videoInput:true,seconds:10},schedule(units('Output Video Seconds','0.08','1'))).video.estimate),0.8);
+const dual = schedule(units('Input Video Seconds','0.05','1'),units('Output Video Seconds','0.1','1'));
+assert.equal(Number(price({},dual).video.estimate),0.8);
+assert.equal(Number(price({videoInput:true,inputSeconds:4.25},dual).video.estimate),1.0125);
+assert.equal(price({videoInput:true},dual).reason,'inputDuration');
+assert.equal(price({videoInput:true,inputSeconds:0},dual).total,undefined);
+assert.equal(price({videoInput:true,inputSeconds:4},rules).video.tokens,583200);
+assert.equal(price({model:'SIRAYA-Seedance-2.0-fast',resolution:'720p'},rules).video.tokens,172800);
+assert.equal(price({},[...dual,...perSecond]).video,undefined);
+assert.equal(price({},schedule(units('Output Video Seconds','1','1'),units('Unknown Fee','2','1'))).total,undefined);
+assert.equal(price({},schedule(units('Output Video Seconds','1','1'),units('Output Video Seconds','2','1'))).total,undefined);
+const audio = calc.priceRules({pricing:['true','false'].map((state,i)=>tier([predicate('Include Output Audio','eq',state)], units('Output Video Seconds',i?'0.1':'0.2','1')))},'public');
+assert.equal(Number(price({audio:true},audio).video.estimate),1.6);
+assert.equal(Number(price({audio:false},audio).video.estimate),0.8);
+assert.equal(price({audio:undefined},audio).video,undefined);
+const conflictingRow=(code,name,attribute)=>calc.priceRules({code,pricing:[{
+  ...tier([predicate('Video Resolution','eq','1080'),predicate(attribute,'eq','false')],units('Output Video Seconds','0.1','1')), name,
+}]},'public');
+const missingSoundFlag=conflictingRow('kling-2.6','resolution=1080 (no native audio)','Include Motion Control');
+assert.equal(price({model:'kling-2.6',audio:true},missingSoundFlag).video,undefined);
+assert.equal(price({model:'kling-2.6',audio:false},missingSoundFlag).labelAdjusted,true);
+const wrongSize=conflictingRow('kling-3.0','resolution=720 (no native audio)','Include Output Audio');
+assert.equal(price({model:'kling-3.0',resolution:'720p',audio:false},wrongSize).labelAdjusted,true);
+assert.equal(price({model:'kling-3.0',resolution:'1080p',audio:false},wrongSize).video,undefined);
+const untouched=conflictingRow('kling-4.5-preview','resolution=720 (no native audio)','Include Output Audio');
+assert.equal(price({model:'kling-4.5-preview',resolution:'720p',audio:false},untouched).video,undefined);
 assert.deepEqual(price({}).total, { low: '4.5489600000', high: '4.5489600000', basis: 'videoTokens' });
 assert.equal(price({ resolution: '720p' }).total.low, '1.8489600000');
 assert(price({ aspect: 'adaptive' }).total.high > price({ aspect: 'adaptive' }).total.low);
@@ -26,6 +64,7 @@ const wan = calc.priceRules({ pricing: [tier([], units('Video Seconds', '0.14', 
 assert.equal(price({ model: 'wan3.0-video-prime', seconds: 6 }, wan).total.low, '0.8400000000');
 assert.equal(price({ model: 'wan3.0-video-prime', seconds: 6, videoInput: true }, wan).total.low, '0.8400000000');
 const combined = calc.priceRules({ pricing: [tier([], units('Video Total Duration', '0.10', '1'))] }, 'public');
+assert.equal(Number(price({videoInput:true,inputSeconds:2.5},combined).video.estimate),1.05);
 assert.equal(price({ model: 'wan3.0-video-prime', seconds: 6, videoInput: true }, combined).total, undefined);
 assert.equal(price({ model: 'wan3.0-video-prime', seconds: 6, videoInput: true }, combined).rates[0].unit, 'videoTotal');
 assert.equal(price({ model: 'wan3.0-video-prime', seconds: 6, rewrite: true }, wan).total, undefined);
@@ -65,6 +104,8 @@ const route = load('app/api/business/price-preview/route.ts', {
 const quote = body => route.POST(new Request('http://localhost/quote', { method: 'POST', body: JSON.stringify(body) }));
 
 (async () => {
+  for(const inputSeconds of [-1,0,'5',3601])assert.equal((await quote({...settings,videoInput:true,inputSeconds})).status,400);
+  assert.equal((await (await quote({...settings,videoInput:true,inputSeconds:4})).json()).preview.video.tokens,583200);
   assert.equal((await (await quote(settings)).json()).preview.total.low, '4.5489600000');
   assert.equal((await (await quote({ ...settings, model: privateId })).json()).preview.total.low, '5.0544000000');
   allowed = false;
