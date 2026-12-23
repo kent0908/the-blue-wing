@@ -854,6 +854,22 @@ let count=0;async function test(name,fn){reset();exactImageCalls=0;await fn();co
    assert.equal(lastPayload.async,true);
   });
  }
+ await test('Kling 4.5 sends the requested first and last business frames in order with no fixed aspect ratio', async()=>{
+   businessUploads=[uuid(450),uuid(902)];
+   const [end,start]=businessUploads;
+   const referenceOrder=['business:'+start,'business:'+end];
+   const response=await send(body(1,'video',{model:'kling-4.5-preview',prompt:'A paper crane unfolds.',
+     mode:'first-last-frame',businessAssetIds:businessUploads,referenceOrder,seconds:5,resolution:'1080p',generate_audio:true,aspect_ratio:'16:9'}));
+   assert.equal(response.status,201);
+   assert.equal(lastPayload.model,'kling-4.5-preview');
+   assert.deepEqual(lastPayload.frame_images,[
+     {frame_type:'first_frame',image_url:'https://fixture.invalid/api/business/provider-assets/source/opaque-'+start},
+     {frame_type:'last_frame',image_url:'https://fixture.invalid/api/business/provider-assets/source/opaque-'+end}
+   ]);
+   assert.equal(lastPayload.aspect_ratio,undefined);
+   assert.equal(lastPayload.businessAssetIds,undefined);
+   assert.equal(lastPayload.async,true);
+ });
  await test('MAGI-2 accepts mixed owned sources and preserves their order', async () => {
    businessUploads=[uuid(451),uuid(902),uuid(452)];
    const [clip,image,sound]=businessUploads;

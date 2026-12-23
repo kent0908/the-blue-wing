@@ -38,6 +38,16 @@ await test('consumer URLs, arbitrary HTTPS, other accounts/jobs/scopes, paths an
 await test('source-only metadata validates exact path, MIME, immutable ETag and byte bounds before GET',async()=>{const original={...metadata};for(const change of[{pathname:'business/foreign.png'},{contentType:'text/html'},{contentType:'image/jpeg'},{size:0},{size:30*1024*1024},{size:1.5},{etag:''},{etag:'x'.repeat(201)}]){metadata={...original,...change};await rejected(()=>create());}assert.equal(reads.length,0);});
 await test('lying GET path, MIME, size, ETag and response length reject source preflight',async()=>{for(const change of[{pathname:'business/foreign.png'},{contentType:'image/jpeg'},{size:png.length+1},{etag:'changed'}]){blobOverride=change;await rejected(()=>create());}blobOverride={};for(const length of['0','-1','10e3',String(png.length+1)]){lengthOverride=length;await rejected(()=>create());}});
 await test('full raster decode rejects forgery and truncated raster that passes metadata',async()=>{body=Buffer.from('<html>not an image</html>');metadata.size=body.length;await rejected(()=>create());body=png.subarray(0,Math.floor(png.length/2));assert.equal((await sharp(body).metadata()).width,640);metadata.size=body.length;await rejected(()=>create());});
+await test('Kling 4.5 accepts an owned generated still and resolves its private first frame',async()=>{
+  const {getBusinessDedicatedVideoCapability,buildBusinessDedicatedVideoPayload}=load('lib/businessDedicatedVideo.ts');
+  const model='kling-4.5-preview', rules=getBusinessDedicatedVideoCapability(model).referenceImageRules;
+  const images=await create([uuid(1)],false,7,account,credential,rules);
+  const wire=buildBusinessDedicatedVideoPayload({model,mode:'image-to-video',prompt:'A blue feather.'},images);
+  assert.deepEqual(wire.frame_images,[{frame_type:'first_frame',image_url:images[0].url}]);
+  const response=await fetchSource(token(images[0]));
+  assert.equal(response.status,200);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),png);
+});
 await test('server-only model constraints validate MIME, size, dimensions and Seedance aspect before paid generation',async()=>{const profile={minSide:400,maxBytes:20*1024*1024,mimeTypes:['image/png'],minAspectRatio:0.4,maxAspectRatio:2.5};assert.equal((await create([uuid(1)],false,7,account,credential,profile)).length,1);for(const bad of[{...profile,minSide:800},{...profile,maxBytes:png.length-1},{...profile,mimeTypes:['image/jpeg']},{...profile,minAspectRatio:1.1},{...profile,maxAspectRatio:0.9}])await rejected(()=>create([uuid(1)],false,7,account,credential,bad));});
 await test('malformed server constraint profiles fail before any lookup',async()=>{for(const constraints of[{minSide:0,maxBytes:1,mimeTypes:['image/png']},{minSide:1,maxBytes:30*1024*1024,mimeTypes:['image/png']},{minSide:1,maxBytes:1,mimeTypes:['text/html']},{minSide:1,maxBytes:1,mimeTypes:['image/png'],minAspectRatio:Infinity}])await rejected(()=>create([uuid(1)],false,7,account,credential,constraints));assert.equal(dbCalls.length+reads.length,0);});
 await test('revocation during private read prevents grants after storage validation',async()=>{afterRead=()=>{rows[0].credential_active=false;};await rejected(()=>create());assert.equal(reads.length,1);});

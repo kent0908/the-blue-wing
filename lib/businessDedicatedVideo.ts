@@ -64,7 +64,8 @@ export function getBusinessDedicatedVideoCapability(model: string | null | undef
       acceptsReferenceOrder: true, supportsPersonalReferences: magi, promptMaxChars: magi ? 12000 : 2500,
       modes: magi ? ["text-to-video", "image-to-video", "first-last-frame", "subject-reference"]
         : ["text-to-video", "image-to-video", "first-last-frame"],
-      ...(!magi && { referenceImageRules: { minSide: 300, maxBytes: 30 * 1024 * 1024,
+      // Both business image resolvers require an inclusive cap strictly below 30 MiB.
+      ...(!magi && { referenceImageRules: { minSide: 300, maxBytes: 30 * 1024 * 1024 - 1,
         mimeTypes: ["image/jpeg", "image/png"], minAspectRatio: 0.4, maxAspectRatio: 2.5 } }),
     };
   }

@@ -73,6 +73,35 @@ let total=0;async function test(name,fn){reset();await fn();total++;console.log(
 const request=body=>new NextRequest('https://fixture.invalid/api/business/provider-assets/upload',{method:'POST',headers:{origin:'https://fixture.invalid','content-type':'application/json'},body:JSON.stringify(body)});
 (async()=>{
 png=await sharp({create:{width:640,height:640,channels:3,background:{r:23,g:110,b:205}}}).png().toBuffer();
+await test('Kling 4.5 accepts original PNG and JPEG as ordered frames, with readable private grants',async()=>{
+  const {getBusinessDedicatedVideoCapability,buildBusinessDedicatedVideoPayload}=load('lib/businessDedicatedVideo.ts');
+  const model='kling-4.5-preview';
+  const profile=getBusinessDedicatedVideoCapability(model).referenceImageRules;
+  const jpeg=await sharp(png).resize(640,360).jpeg().toBuffer();
+  const first=await initialize(),last=await initialize(2,{name:'last.jpg',contentType:'image/jpeg',size:jpeg.length});
+  store(first);store(last,jpeg,'image/jpeg');
+  for (const frame of [first,last]) await helper.completeBusinessUpload(7,account,frame.upload.id,true);
+  const resolve=ids=>helper.resolveBusinessUploadSources(7,account,credential,ids,false,profile);
+  const pair=await resolve([first.upload.id,last.upload.id]);
+  assert.equal(profile.maxBytes,helper.BUSINESS_UPLOAD_TYPES['image/png'].maxBytes);
+  const params={model,prompt:'A paper crane.',seconds:5,resolution:'1080p',mode:'first-last-frame'};
+  const wire=buildBusinessDedicatedVideoPayload(params,pair);
+  assert.deepEqual(wire.frame_images.map(f=>f.frame_type),['first_frame','last_frame']);
+  for(const [index,frame] of wire.frame_images.entries()){
+    const token=new URL(frame.image_url).pathname.split('/').at(-1);
+    const source=await helper.businessUploadSourceResponse(token);
+    assert.deepEqual(Buffer.from(await source.arrayBuffer()),index?jpeg:png);
+  }
+  const single=buildBusinessDedicatedVideoPayload({...params,mode:'image-to-video'},await resolve([first.upload.id]));
+  assert.equal(single.frame_images.length,1);
+  assert.equal(single.frame_images[0].frame_type,'first_frame');
+  const small=await sharp(png).resize(299,320).png().toBuffer();
+  const bad=await initialize(3,{size:small.length});
+  store(bad,small);
+  await helper.completeBusinessUpload(7,account,bad.upload.id,true);
+  await rejected(resolve([bad.upload.id]),'invalid_reference');
+  assert.equal(providerCalls,0);
+});
 await test('an image original can upload, preview and resolve for generation without registering it as a provider asset', async () => {
   const init = await initialize();
   store(init);
