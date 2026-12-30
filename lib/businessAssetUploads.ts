@@ -397,12 +397,12 @@ export async function resolveBusinessWanMediaSources<T extends "video" | "audio"
   return sources;
 }
 
-export async function businessUploadPreviewResponse(userId:number|string,accountId:string,id:string,signal?:AbortSignal,range?:string):Promise<Response>{
+export async function businessUploadPreviewResponse(userId:number|string,accountId:string,id:string,signal?:AbortSignal,range?:string,includeAudio=false):Promise<Response>{
   userId = safeUserId(userId);
   const row=await ownedUpload(userId,accountId,id);
   const spec = BUSINESS_UPLOAD_TYPES[row.content_type];
-  if (!row.blob_etag || row.media_type === "audio" || !spec || spec.type !== row.media_type) sourceMissing();
-  if (row.media_type === "image") return storedBusinessAssetResponse(row,signal,true);
+  if (!row.blob_etag || (!includeAudio && row.media_type === "audio") || !spec || spec.type !== row.media_type) sourceMissing();
+  if (row.media_type !== "video") return storedBusinessAssetResponse(row,signal,true);
 
   const timeout = AbortSignal.timeout(120_000);
   const blob = await get(row.pathname, {

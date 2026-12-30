@@ -387,7 +387,7 @@ export default function CanvasEditor({
   };
 
   /* ---- node ops ---- */
-  const addNode = (type: CanvasNodeType, at?: { x: number; y: number }) => {
+  const addNode = (type: CanvasNodeType, at?: { x: number; y: number }, preset?:Record<string,unknown>) => {
     const pos = at ?? { x: (40 - panRef.current.x) / zoomRef.current, y: (60 - panRef.current.y) / zoomRef.current };
     if (!at) {
       let attempts = 0;
@@ -400,7 +400,7 @@ export default function CanvasEditor({
         setPan({ x: 40 - pos.x * zoomRef.current, y: 60 - pos.y * zoomRef.current });
       }
     }
-    const node: CanvasNode = { id: newId("node"), type, x: pos.x, y: pos.y, data: runtime?.defaultNodeData(type) ?? defaultNodeData(type), status: "idle" };
+    const node: CanvasNode = { id: newId("node"), type, x: pos.x, y: pos.y, data: preset ? {...preset} : runtime?.defaultNodeData(type) ?? defaultNodeData(type), status: "idle" };
     mutate((g) => ({ ...g, nodes: [...g.nodes, node] }));
     setAddMenuOpen(false);
     if (!runtime && type === "loadImage") ensureAssets();
@@ -591,6 +591,11 @@ export default function CanvasEditor({
             {(runtime?.allowedNodeTypes ?? NODE_TYPES).map((type, index)=>{const Icon=NODE_ICON[type];return <button key={type} type="button" autoFocus={business && index === 0} className={workspaceStyles.paletteItem} onClick={()=>{addNode(type); if (business) addMenuButton.current?.focus();}}>
               <Icon className="h-4 w-4 shrink-0 text-[#b4b4b4]"/><span><strong>{tr(NODE_SPECS[type].label)}</strong><small>{tr(NODE_SPECS[type].hint)}</small></span>
             </button>;})}
+            {business&&runtime?.appNodes?.length?<details className={workspaceStyles.appPalette}>
+              <summary>{runtime.appTitle} · {runtime.appNodes.length}</summary>
+              {runtime.appNodes.map(app=><button type="button" data-node-app={app.id} className={workspaceStyles.paletteItem} key={app.id} onClick={()=>{addNode(app.type,undefined,app.data);addMenuButton.current?.focus();}}>
+                <span><strong>{app.name}</strong><small>{app.hint}</small></span></button>)}
+            </details>:null}
           </div>}
         </div>
         <div className={workspaceStyles.actions}>
@@ -1151,7 +1156,7 @@ function NodeCard({
         {node.output?.kind === "video" && (
           <video src={node.output.url} controls disablePictureInPicture disableRemotePlayback className="w-full rounded-lg border border-[#2c2c2c]" />
         )}
-        {node.output?.kind === "text" && node.type !== "text" && (
+        {node.output?.kind === "text" && (node.type !== "text" || !!node.data.studioApp) && (
           <div
             className="overflow-y-auto rounded-lg border border-[#2c2c2c] bg-[#1c1c1c] p-2 text-[11px] text-[#c9c9c9]"
             style={{ maxHeight: node.textHeight ?? DEFAULT_TEXT_HEIGHT }}

@@ -147,6 +147,11 @@
   min-width: 0;
 }
 .toolSlot {grid-area:tools;min-width:0}
+.productionNav {display:grid;gap:2px;padding:0 0 9px;border-bottom:1px solid var(--desk-rule);margin-bottom:7px}
+@media(max-width:900px){.productionNav{display:none}}
+@media(min-width:901px){.toolSlot [data-app-launch],.nav .compactAssetLink{display:none}}
+.toolSlot[hidden]:has(dialog[open]) {display:block;position:absolute;width:0;height:0}
+.toolSlot[hidden] > div > button {display:none}
 .backToEditor {font-size:14px;color:var(--desk-muted);min-height:44px;cursor:pointer}
 @media (min-width:1160px) {
   .createLayout {

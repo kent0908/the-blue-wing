@@ -4,7 +4,7 @@ const {NextRequest,NextResponse}=require('next/server');
 const root=path.resolve(__dirname,'..'),cache=new Map(),rows=new Map();
 const account='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',otherAccount='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const upload='cccccccc-cccc-4ccc-8ccc-cccccccccccc',generation='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-let userId='7',selectedAccount=account,authorized=true,databaseApproved=true,queries=[],writes=0,dbFailure=false,countOverride=null;
+let verified=false,userId='7',selectedAccount=account,authorized=true,databaseApproved=true,queries=[],writes=0,dbFailure=false,countOverride=null;
 const clone=value=>JSON.parse(JSON.stringify(value));
 function own(row,uid,aid){return row&&row.user_id===String(uid)&&row.account_id===aid;}
 async function query(text,values=[]){
@@ -23,7 +23,7 @@ async function query(text,values=[]){
 }
 const sql={query,connect:async()=>({query,release(){}})};
 const business={
-  requireBusiness:async()=>authorized?{user:{id:userId},account:{id:selectedAccount}}:{error:NextResponse.json({error:{code:'business_not_approved'}},{status:403,headers:{'cache-control':'private, no-store'}})},
+  requireBusiness:async(_req,opts)=>authorized&&(!opts?.adult||verified)?{user:{id:userId,...(verified?{birth_date:"1990-01-01"}:{})},account:{id:selectedAccount}}:{error:NextResponse.json({error:{code:'business_not_approved'}},{status:403,headers:{'cache-control':'private, no-store'}})},
   assertBusinessOrigin:req=>{if(req.headers.get('origin')!==req.nextUrl.origin||req.headers.get('sec-fetch-site')==='cross-site')throw new BusinessError('invalid_origin',403);},
   businessJson:(body,status=200)=>NextResponse.json(body,{status,headers:{'cache-control':'private, no-store'}}),
   businessErrorResponse:(_req,error)=>NextResponse.json({error:{code:error instanceof BusinessError?error.code:'unavailable',message:'Sanitized workflow error'}},{status:error instanceof BusinessError?error.status:503,headers:{'cache-control':'private, no-store'}}),
@@ -41,6 +41,17 @@ const save=(workflow,changes={},verb='PUT')=>single[verb](request(verb,{version:
 const rejected=(fn,code)=>assert.throws(fn,error=>error instanceof BusinessError&&(!code||error.code===code));
 let passed=0;async function test(name,run){rows.clear();userId='7';selectedAccount=account;authorized=databaseApproved=true;dbFailure=false;countOverride=null;queries=[];writes=0;await run();passed++;console.log('PASS BYOK workflow: '+name);}
 (async()=>{
+await test('app nodes require verified business access to create, open and change',async()=>{
+  const content={nodes:[node("scene","text",{studioApp:"text0",title:"Scene",text:"A boat",prompt:"Write a shot"})],edges:[]};
+  assert.equal((await collection.POST(request("POST",{graph:content}))).status,403);
+  verified=true;
+  const first=await create({graph:content});
+  assert.equal((await single.GET(request(),ctx(first.id))).status,200);
+  assert.equal((await save(first,{graph:content})).status,200);
+  verified=false;
+  assert.equal((await single.GET(request(),ctx(first.id))).status,403);
+  assert.equal((await save(first,{graph:content})).status,403);
+});
 await test('approved users create, list, get, save and reopen a private business-only graph without a key lookup',async()=>{const first=await create();assert.match(first.id,/^[0-9a-f-]{36}$/);assert.match(first.version,/^[0-9a-f]{32}$/);assert.deepEqual(first.graph,graph());assert.equal(first.account_id,undefined);const list=await(await collection.GET(request())).json();assert.equal(list.workflows.length,1);assert.equal(list.workflows[0].nodeCount,1);assert.equal(list.workflows[0].graph,undefined);const saved=await save(first,{name:'改訂版',graph:{nodes:[node('new')],edges:[]}});assert.equal(saved.status,200);const updated=(await saved.json()).workflow;assert.notEqual(updated.version,first.version);assert.equal((await(await single.GET(request(),ctx(first.id))).json()).workflow.name,'改訂版');assert.equal(writes,2);});
 await test('every method blocks revoked approval before any SQL',async()=>{authorized=false;for(const [handler,req,context]of[[collection.GET,request()],[collection.POST,request('POST',{})],[single.GET,request(),ctx(upload)],[single.PUT,request('PUT',{}),ctx(upload)],[single.PATCH,request('PATCH',{}),ctx(upload)]]){const response=await handler(req,context);assert.equal(response.status,403);assert.match(response.headers.get('cache-control'),/no-store/);}assert.equal(queries.length,0);});
 await test('cross-origin creates, saves and PATCH requests fail without changing a graph',async()=>{const first=await create();for(const method of['POST','PUT','PATCH']){const response=await(method==='POST'?collection.POST(request(method,{name:'bad'},{origin:'https://evil.invalid'})):single[method](request(method,{version:first.version,name:'bad'},{origin:'https://evil.invalid'}),ctx(first.id)));assert.equal(response.status,403);}assert.equal(writes,1);});

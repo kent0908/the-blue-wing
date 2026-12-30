@@ -331,7 +331,7 @@ const { businessOperationsCopy } = load('lib/i18n/businessOperations.ts');
 const { businessWorkflowsCopy } = load('lib/i18n/businessWorkflows.ts');
 let navLocale='en';
 let currentSearch = '';
-const icons = Object.fromEntries(['IconImage', 'IconVideo', 'IconChat', 'IconHistory', 'IconWing', 'IconAssets', 'IconApps', 'IconCanvas'].map(name => [name, function fixtureIcon() {}]));
+const icons = Object.fromEntries(['IconImage', 'IconVideo', 'IconChat', 'IconAvatar', 'IconHistory', 'IconWing', 'IconAssets', 'IconApps', 'IconCanvas'].map(name => [name, function fixtureIcon() {}]));
 const { default: BusinessStudioNav } = load('components/business/BusinessStudioNav.tsx', {
   react: { useId: () => 'fixture-search', useState: () => [currentSearch, value => { currentSearch = value; }] },
   'react/jsx-runtime': jsxRuntime,
@@ -339,6 +339,8 @@ const { default: BusinessStudioNav } = load('components/business/BusinessStudioN
   '@/components/Icons': icons,
   '@/components/ModelLogo': function fixtureModelLogo() {},
   '@/lib/i18n/client': {useLocale:()=>navLocale},
+  '@/lib/i18n/businessApps': load('lib/i18n/businessApps.ts'),
+  '@/lib/i18n/businessProduction': load('lib/i18n/businessProduction.ts'),
   '@/lib/i18n/businessOperations': {businessOperationsCopy},
   '@/lib/i18n/businessWorkflows': {businessWorkflowsCopy},
   './BusinessStudio.module.css': new Proxy({}, { get: (_target, name) => String(name) }),

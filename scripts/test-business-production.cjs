@@ -6,6 +6,11 @@ const id="11111111-1111-4111-8111-111111111111";
 const now=new Date();
 const sql=async()=>({rows:status?[{id,status,user_id:7,created_at:now,updated_at:now}]:[]});
 sql.query=async(text,params)=>{
+  if(text.includes('id=any')){
+    assert.deepEqual(params,[id,7,[id]]);reads++;
+    assert.match(text,/account_id=\$1 and user_id=\$2/);
+    return {rows:[{uploadId:id,name:'Summer'}]};
+  }
   assert.deepEqual(params,[id,7]);reads++;
   assert.match(text,/a.account_id=w.account_id and a.user_id=w.user_id/);
   return {rows:[]};
@@ -27,6 +32,7 @@ function load(file){
   new Function("require","module","exports",code)(resolve,module,module.exports);
   cache.set(file,module.exports);return module.exports;
 }
+const library=load(path.resolve('app/api/business/production/library/route.ts'));
 const route=load(path.resolve('app/api/business/production/route.ts'));
 const {validateBusinessWorkflowGraph}=load(path.resolve('lib/businessWorkflows.ts'));
 const {storyboard}=load(path.resolve('lib/canvas/businessStoryboard.ts'));
@@ -38,6 +44,12 @@ const adult={id:7,birth_date:"1991-01-01",adult_confirmed_at:now};
 (async()=>{
 for(const [session,account,expected] of [[null,null,401],[adult,null,403],[adult,"pending",403],[adult,"suspended",403],[{id:7,role:"admin"},"approved",403],[{...adult,birth_date:"2020-01-01"},"approved",403],[adult,"approved",200]]){
  user=session;status=account;
+ if(expected!==200){
+   for(const method of ["GET","POST"]){
+     const denied=await library[method](new NextRequest('https://example.invalid/api/business/production/library',{method}));
+     assert.equal(denied.status,expected);assert.match(denied.headers.get("cache-control"),/no-store/);
+   }
+ }
  for(const view of ['gallery','cast']){
    const r=await route.GET(new NextRequest('https://example.invalid/api/business/production?view='+view));
    assert.equal(r.status,expected);
@@ -54,5 +66,8 @@ for(const [session,account,expected] of [[null,null,401],[adult,null,403],[adult
  }
 }
 assert.equal(reads,1);
+const pinned=await route.GET(new NextRequest('https://example.invalid/api/business/production?view=cast&pinned='+id+','+id+',invalid'));
+assert.deepEqual((await pinned.json()).cast,[{uploadId:id,name:"Summer"}]);
+assert.equal(reads,3);
 console.log('PASS private production gallery, approval and age checks, graph validation, no unauthorized cast reads');
 })().catch(e=>{console.error(e);process.exitCode=1});

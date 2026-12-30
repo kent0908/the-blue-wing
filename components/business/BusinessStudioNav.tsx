@@ -1,9 +1,12 @@
 "use client";
 
+import { appCopy } from "@/lib/i18n/businessApps";
+import { productionCopy } from "@/lib/i18n/businessProduction";
+import type {Section} from "./BusinessProduction";
 import { isNewModel, newestFirst } from "@/lib/modelNew";
 import Link from "next/link";
 import { useId, useState } from "react";
-import { IconImage, IconVideo, IconChat, IconHistory, IconWing, IconAssets, IconApps, IconCanvas } from "@/components/Icons";
+import { IconImage, IconVideo, IconChat, IconAvatar, IconHistory, IconWing, IconAssets, IconApps, IconCanvas } from "@/components/Icons";
 import { useLocale } from "@/lib/i18n/client";
 import { businessOperationsCopy } from "@/lib/i18n/businessOperations";
 import { businessWorkflowsCopy } from "@/lib/i18n/businessWorkflows";
@@ -17,6 +20,7 @@ import styles from "./BusinessStudio.module.css";
 export interface BusinessStudioNavProps {
   copy: ReturnType<typeof businessStudioCopy>;
   business: BusinessCopy;
+  onProduction?:(section:Section)=>void;
   approved: boolean;
   keyConfigured: boolean;
   modelsLoading: boolean;
@@ -35,7 +39,7 @@ const KINDS = [
   { kind: "text", icon: IconChat, title: "textTitle" },
 ] as const;
 
-export default function BusinessStudioNav({ copy, business, approved, keyConfigured, modelsLoading, models, kind, selectedId, tab, onKind, onModel, onTab }: BusinessStudioNavProps) {
+export default function BusinessStudioNav({ copy, business, onProduction, approved, keyConfigured, modelsLoading, models, kind, selectedId, tab, onKind, onModel, onTab }: BusinessStudioNavProps) {
   const locale = useLocale(), operations = businessOperationsCopy(locale), workflows = businessWorkflowsCopy(locale);
   const [search, setSearch] = useState("");
   const searchId = useId();
@@ -58,11 +62,17 @@ export default function BusinessStudioNav({ copy, business, approved, keyConfigu
   return <aside className={styles.nav} aria-label={copy.navigationLabel} data-view={tab} data-approved={approved}>
     <div className={styles.navBrand}><IconWing className={styles.brandWing} /><span className={styles.brandName}>The Blue Wing</span></div>
     <nav className={styles.navSections} aria-label={business.createTab}>
+      {approved&&onProduction&&<div className={styles.productionNav}>
+        <button className={styles.kindButton} type="button" onClick={()=>onProduction("apps")}><IconApps className={styles.navIcon}/>{appCopy[locale].hall}</button>
+        <button className={styles.kindButton} type="button" onClick={()=>onProduction("gallery")}><IconChat className={styles.navIcon}/>{productionCopy[locale].gallery}</button>
+        <button className={styles.kindButton} type="button" onClick={()=>onProduction("cast")}><IconAvatar className={styles.navIcon}/>{productionCopy[locale].cast}</button>
+        <button className={styles.kindButton} type="button" onClick={()=>onProduction("assets")}><IconAssets className={styles.navIcon}/>{productionCopy[locale].assets}</button>
+      </div>}
       {KINDS.map(item => <button key={item.kind} type="button" className={styles.kindButton} aria-pressed={tab === "create" && kind === item.kind} disabled={!approved} onClick={() => chooseKind(item.kind)}><item.icon className={styles.navIcon} /><span>{copy[item.title]}</span></button>)}
     </nav>
     <nav className={styles.utilityNav} aria-label={business.workspace}>
         <button type="button" className={styles.utilityButton} disabled={!approved} aria-label={workflows.nav} aria-pressed={tab === "workflows"} onClick={() => onTab("workflows")}><IconCanvas className={styles.navIcon} /><span className={styles.desktopLabel}>{workflows.nav}</span><span aria-hidden="true" className={styles.mobileLabel}>{copy.shortWorkflows}</span></button>
-        <button type="button" className={styles.utilityButton} disabled={!approved} aria-pressed={tab === "assets"} onClick={() => onTab("assets")}><IconAssets className={styles.navIcon} /><span>{operations.assets}</span></button>
+        <button type="button" className={styles.utilityButton+(onProduction?" "+styles.compactAssetLink:"")} disabled={!approved} aria-pressed={tab === "assets"} onClick={() => onTab("assets")}><IconAssets className={styles.navIcon} /><span>{operations.assets}</span></button>
         <button type="button" className={styles.utilityButton} disabled={!approved} aria-pressed={tab === "history"} onClick={() => onTab("history")}><IconHistory className={styles.navIcon} /><span>{operations.work}</span></button>
         <button type="button" className={styles.utilityButton} disabled={!approved} aria-label={operations.usage} aria-pressed={tab === "usage"} onClick={() => onTab("usage")}><svg viewBox="0 0 24 24" className={styles.navIcon} aria-hidden="true"><path d="M4 19h16M6 16V9m6 7V4m6 12v-5" /></svg><span className={styles.desktopLabel}>{operations.usage}</span><span aria-hidden="true" className={styles.mobileLabel}>{copy.shortUsage}</span></button>
         <button type="button" className={styles.utilityButton} disabled={!approved} aria-pressed={tab === "models"} onClick={() => onTab("models")}><IconApps className={styles.navIcon} /><span>{operations.models}</span></button>

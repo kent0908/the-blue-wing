@@ -92,6 +92,9 @@ export function validateBusinessWorkflowGraph(value: unknown): CanvasGraph {
   try {
     shadow = { ...value, nodes: value.nodes.map(node => {
       if (!record(node) || !record(node.data)) fail();
+      const app=node.data.studioApp;
+      if(app!==undefined&&(typeof app!=="string"||!(app==="transition"&&node.type==="video"||
+        /^(image|video|text)[012]$/.test(app)&&app.slice(0,-1)===node.type)))fail();
       if (node.data.businessItems !== undefined && node.type !== "loadImage") fail();
       if (node.type === "loadImage") {
         if (!Array.isArray(node.data.items) || node.data.items.length > 0) fail();
@@ -151,6 +154,9 @@ export async function listBusinessWorkflows(userId: number | string, businessAcc
   return rows.map(row => ({ id: row.id, name: row.name, version: row.version, nodeCount: row.node_count, updatedAt: iso(row.updated_at), createdAt: iso(row.created_at) }));
 }
 
+export function hasStudioApp(graph:unknown){
+  return record(graph)&&Array.isArray(graph.nodes)&&graph.nodes.some(n=>record(n)&&record(n.data)&&n.data.studioApp!==undefined);
+}
 export async function getBusinessWorkflow(userId: number | string, businessAccountId: string, id: string): Promise<BusinessWorkflow> {
   const { rows } = await sql.query<WorkflowRow>(`select w.* from business_canvas_workflows w
     join business_accounts a on a.id=w.account_id and a.user_id=w.user_id
@@ -177,11 +183,12 @@ export async function createBusinessWorkflow(userId: number | string, businessAc
   finally { client.release(); }
 }
 
-export async function saveBusinessWorkflow(userId: number | string, businessAccountId: string, id: string, body: Record<string, unknown>): Promise<BusinessWorkflow> {
+export async function saveBusinessWorkflow(userId: number | string, businessAccountId: string, id: string, body: Record<string, unknown>, allowApps=false): Promise<BusinessWorkflow> {
   fields(body, ["name", "graph", "version"]);
   if (typeof body.version !== "string" || !VERSION.test(body.version)) fail("workflow_version_required", 428);
   const name = body.name === undefined ? null : workflowName(body.name);
   const graph = body.graph === undefined ? null : validateBusinessWorkflowGraph(body.graph);
+  if(!allowApps&&hasStudioApp(graph))fail("age_unverified",403);
   if (name === null && graph === null) fail("invalid_body");
   const uid = ownerId(userId), aid = accountId(businessAccountId), wid = businessWorkflowId(id), client = await sql.connect();
   try {
@@ -190,7 +197,8 @@ export async function saveBusinessWorkflow(userId: number | string, businessAcco
     if (!account.rows.length) fail("business_not_approved", 403);
     const { rows } = await client.query<WorkflowRow>(`update business_canvas_workflows set name=coalesce($4,name),graph=coalesce($5::jsonb,graph),version=$6,
       updated_at=greatest(date_trunc('milliseconds',clock_timestamp()),updated_at+interval '1 millisecond')
-      where id=$1 and user_id=$2 and account_id=$3 and version=$7 returning *`, [wid, uid, aid, name, graph === null ? null : JSON.stringify(graph), randomBytes(16).toString("hex"), body.version]);
+      where id=$1 and user_id=$2 and account_id=$3 and version=$7
+      and ($8::boolean or not jsonb_path_exists(graph, '$.nodes[*].data.studioApp')) returning *`, [wid, uid, aid, name, graph === null ? null : JSON.stringify(graph), randomBytes(16).toString("hex"), body.version,allowApps]);
     if (!rows[0]) {
       const existing = await client.query("select id from business_canvas_workflows where id=$1 and user_id=$2 and account_id=$3", [wid, uid, aid]);
       fail(existing.rows.length ? "workflow_conflict" : "workflow_not_found", existing.rows.length ? 409 : 404);

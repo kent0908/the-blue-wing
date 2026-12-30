@@ -11,7 +11,7 @@ import styles from "./BusinessAssets.module.css";
 
 export type BusinessAssetRecord = BusinessProviderAsset & { uploadId?: string; storageReady?: boolean; providerReady?: boolean };
 export type BusinessAssetDeletion = { scope: "upload" | "provider"; id: string; name: string; pending?: boolean };
-interface Props { onSelect?: (asset: BusinessAssetRecord) => void; selectedIds?: string[]; canSelect?: (asset: BusinessAssetRecord) => boolean; compact?: boolean; imageOnly?: boolean; wanReferences?: boolean; seedanceReferences?: boolean; onChanged?: () => void; onDeleted?: (target: BusinessAssetDeletion) => void; onUploading?: (uploading: boolean) => void }
+interface Props { extraAction?:(asset:BusinessAssetRecord)=>React.ReactNode; onSelect?: (asset: BusinessAssetRecord) => void; selectedIds?: string[]; canSelect?: (asset: BusinessAssetRecord) => boolean; compact?: boolean; imageOnly?: boolean; wanReferences?: boolean; seedanceReferences?: boolean; onChanged?: () => void; onDeleted?: (target: BusinessAssetDeletion) => void; onUploading?: (uploading: boolean) => void }
 interface UploadRecord { id: string; uploadId: string; name: string; type: "image" | "video" | "audio"; status: string; storageReady: boolean; asset?: BusinessAssetRecord; errorCode?: string }
 interface UploadConfig { directUpload: boolean; types: Record<string, { type: string; maxBytes: number; ext: string }>; uploads?: UploadRecord[] }
 type Filters = { type: string; status: string; name: string };
@@ -44,7 +44,7 @@ const typedFile=(file:File)=>{
   return mime[ext]?new File([file],file.name,{type:mime[ext]}):file;
 };
 
-export default function BusinessAssets({onSelect,selectedIds=[],canSelect,compact=false,imageOnly=false,wanReferences=false,seedanceReferences=false,onChanged,onDeleted,onUploading}:Props){
+export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canSelect,compact=false,imageOnly=false,wanReferences=false,seedanceReferences=false,onChanged,onDeleted,onUploading}:Props){
   const t=businessAssetsCopy(useLocale());
   const originalOnly = imageOnly || wanReferences;
   const originalParameters = wanReferences ? { wanOriginal: true } : imageOnly ? { originalOnly: true } : {};
@@ -295,6 +295,7 @@ export default function BusinessAssets({onSelect,selectedIds=[],canSelect,compac
         <div className={styles.cardBody}><h3 title={asset.name}>{asset.name}</h3><p className={styles.assetStatus} data-status={asset.storageReady&&(imageOnly||wanReferences)?"active":asset.status}>{asset.storageReady&&(imageOnly||wanReferences)?t.privateReady:statusText(asset.status)}</p><small>{asset.uploadId?t.native:t.provider}</small>
         {onSelect&&<button type="button" className={styles.selectButton} disabled={disabled} aria-pressed={selected} title={disabled?disabledReason:asset.name} onClick={()=>onSelect(asset)}>{selected?t.selected:imageOnly&&asset.storageReady?t.original:t.select}<span aria-hidden="true">{selected?"✓":"＋"}</span></button>}
         {!asset.id.startsWith("upload:")&&asset.status!=="active"&&<button type="button" className={styles.textButton} disabled={!!refreshingId||uploading} onClick={()=>void refreshAsset(asset)}>{refreshingId===asset.id?t.loading:t.refreshOne}</button>}
+        {extraAction?.(asset)}
         {onSelect&&disabled&&<p className={styles.disabledReason}>{disabledReason}</p>}
         {asset.storageReady&&!asset.providerReady&&!imageOnly&&!wanReferences&&<p className={styles.disabledReason}>{t.storageOnly}</p>}
         <div className={`${styles.assetActions} ${styles.cardActions}`}>

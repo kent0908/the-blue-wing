@@ -127,9 +127,11 @@ export default function BusinessWorkspace() {
   const restoredContext = useRef<string | null>(null);
   const historyLock = useRef(false);
   const historyVersion = useRef(0);
+  const productionControls=useRef<{open:(section:import("./BusinessProduction").Section)=>void;close:()=>void}>(null);
   const workspaceScroll = useRef<HTMLDivElement>(null);
   const workspacePreview = useRef<HTMLDivElement>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const studioRequest=useRef<BusinessSubmission|null>(null);
   const [confirmation, setConfirmation] = useState<BusinessSubmission | null>(null);
   const [previewedRequest, setPreviewedRequest] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -691,13 +693,14 @@ export default function BusinessWorkspace() {
   const submitGeneration = async () => {
     if (submitLock.current || unresolvedRequest.current || !confirmation) return;
     const request = confirmation;
+    productionControls.current?.close();
     submitLock.current = true;
     setConfirmation(null);
     setSubmitting(true); setError(""); setNotice("");
     saveReceipt({ requestId: request.clientRequestId, expiresAt: Date.now() + RECEIPT_EXPIRY });
     try {
       const response = await fetch("/api/business/generations", {
-        method: "POST", headers: { ...REQUEST_HEADERS, Prefer: "respond-async" },
+        method: "POST", headers: { ...REQUEST_HEADERS, Prefer: "respond-async",...(studioRequest.current===request?{"x-blue-wing-app":"1"}:{}) },
         body: JSON.stringify(request), signal: AbortSignal.timeout(SUBMISSION_TIMEOUT),
       });
       const data = await response.json().catch(() => null);
@@ -715,6 +718,7 @@ export default function BusinessWorkspace() {
       historyVersion.current++;
       setJobs(current => [job, ...current.filter(item => item.id !== job.id)]);
       setSelectedJobId(job.id);
+      if(job.kind!==kind || job.model!==selected?.id || tab!=="create")navigate(job.kind,job.model,"history");
       saveReceipt(null);
       setUncertain(false);
       if (job.status === "failed" || job.status === "unknown") setError(businessError(t, job.errorCode ?? "outcome_unknown"));
@@ -766,6 +770,7 @@ export default function BusinessWorkspace() {
     [keys[index], keys[destination]] = [keys[destination], keys[index]];
     setReferenceOrder(keys); setConfirmation(null);
   };
+  const reviewModel=models.find(m=>m.id===confirmation?.parameters.model);
   const confirmationReferences = confirmation ? orderMentionReferences([
     ...(confirmation.parameters.referenceGenerationIds ?? []).map(id => ({key:"generated:"+id,name:jobs.find(job=>job.id===id)?.model ?? t.references,type:"image" as const})),
     ...(confirmation.parameters.assetIds ?? []).map(id => ({ key: `local:${id}`, name: assets.find(asset => asset.id === id)?.name ?? t.references, type: "image" as const })),
@@ -860,7 +865,7 @@ export default function BusinessWorkspace() {
 
   const title = tab === "create" ? (kind === "image" ? s.imageTitle : kind === "video" ? s.videoTitle : s.textTitle) : tab === "key" ? operations.keys : tab === "assets" ? operations.assetTitle : tab === "usage" ? operations.usage : tab === "models" ? operations.models : tab === "workflows" ? workflowsCopy.nav : operations.work;
   return <div className={studio.shell} data-business-workspace>
-    <BusinessStudioNav copy={s} business={t} approved={approved} keyConfigured={!!access?.keyConfigured} modelsLoading={modelsLoading} models={models} kind={kind} selectedId={selected?.id ?? ""} tab={tab} onKind={chooseKind} onModel={chooseModel} onTab={chooseTab} />
+    <BusinessStudioNav onProduction={approved&&access?.keyConfigured&&access.adultVerified?section=>productionControls.current?.open(section):undefined} copy={s} business={t} approved={approved} keyConfigured={!!access?.keyConfigured} modelsLoading={modelsLoading} models={models} kind={kind} selectedId={selected?.id ?? ""} tab={tab} onKind={chooseKind} onModel={chooseModel} onTab={chooseTab} />
     <div className={studio.body}>
     {approved && <header className={studio.workspaceHeader}><div className={studio.workspaceHeaderInner}>
       <div><h1>{title}</h1>{access.account?.companyName && <p>{access.account.companyName}</p>}</div>
@@ -880,17 +885,17 @@ export default function BusinessWorkspace() {
     </section> : <>
       <section id={`business-panel-${tab}`} aria-label={tab === "create" ? t.createTab : tab === "key" ? t.keyTab : tab === "workflows" ? workflowsCopy.nav : tab === "assets" ? operations.assets : tab === "usage" ? operations.usage : tab === "models" ? operations.models : t.historyTab} className={tab === "create" ? studio.createLayout : tab === "workflows" ? workflowStyles.workspacePanel : tab === "key" ? `${studio.section} ${studio.keyPanel}` : studio.section}>
         {access.keyConfigured && access.account && <div className={studio.toolSlot} hidden={tab!=="create"}>
-          <BusinessCreativeTools key={access.account.id} models={models} kind={kind} selected={selected}
+          <BusinessCreativeTools controls={productionControls} accountId={access.account.id} history={()=>chooseTab("history")} key={access.account.id} models={models} kind={kind} selected={selected}
             adult={access.adultVerified} onVerified={refreshAccess} switchKind={chooseKind} openLibrary={()=>chooseTab("assets")} deleted={removeDeletedAsset}
             prompt={prompt} limit={promptLimit} change={setPrompt} jobs={jobs} text={kind==="text" ? previewJob?.text : undefined}
             blocked={submitting || modelsLoading || navigationPending || uncertain} reviewing={!!confirmation}
-            onReview={request=>{setError("");setNotice("");setPreviewedRequest(null);setConfirmation(request);}}/>
+            onReview={request=>{setError("");setNotice("");setPreviewedRequest(null);studioRequest.current=request;setConfirmation(request);}}/>
         </div>}
         {tab === "workflows" ? <BusinessWorkflows models={models} /> : tab === "assets" ? <BusinessAssets onDeleted={removeDeletedAsset} wanReferences={(selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan" || selected?.dedicatedVideo?.family === "magi2")} seedanceReferences={!!selected?.seedance} imageOnly={!selected?.seedance && !(selected?.dedicatedVideo?.maxReferenceVideos && selected.dedicatedVideo.supportsPersonalReferences) && !!selected?.supportsReferences} onSelect={selected?.supportsReferences ? selectManagedAsset : undefined} selectedIds={!selected?.seedance ? imageBusinessAssets.map(asset => asset.uploadId ?? asset.id) : [...providerAssets.map(asset => asset.id), ...imageBusinessAssets.map(asset => asset.uploadId ?? asset.id)]} /> : tab === "usage" ? <BusinessUsage /> : tab === "models" ? <BusinessModelCatalog models={models} unavailableModels={unavailableModels} upstreamTotal={upstreamTotal} loading={modelsLoading} onRefresh={() => void loadModels()} onChoose={chooseModel} /> : tab === "key" ? <><p className={styles.description}>{t.keyText}</p>{credential ? <div className={styles.keyCard}><div><strong>{credential.label}</strong><p>{t.configured} · {t.last4} •••• {credential.last4}</p><p>{dateLabel(credential.updatedAt)}</p></div><button className={styles.small} type="button" onClick={() => setDeleteOpen(true)} disabled={keySaving}>{t.deleteKey}</button></div> : <p className={styles.note}>{t.notConfigured}</p>}
           {!access.encryptionReady ? <p className={styles.warning}>{t.encryptionUnavailable}</p> : null}<form className={styles.form} onSubmit={saveKey} autoComplete="off"><label className={styles.field}>{t.keyLabel}<input value={keyLabel} onChange={e => setKeyLabel(e.target.value)} maxLength={64} required autoComplete="off" /></label><label className={styles.field}>{t.apiKey}<input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} required placeholder={t.keyPlaceholder} maxLength={203} autoComplete="new-password" spellCheck={false} autoCapitalize="none" aria-describedby="business-key-privacy" /></label><p id="business-key-privacy" className={styles.note}>{t.writeOnly}</p><div><button type="submit" className={styles.button} disabled={keySaving || !access.encryptionReady || !apiKey.trim()}>{keySaving ? t.saving : credential ? t.replaceKey : t.saveKey}</button></div></form></> : tab === "create" ? <><div className={studio.preview} id="business-preview" tabIndex={-1} ref={workspacePreview}>
           <button type="button" className={studio.backToEditor} onClick={()=>workspaceScroll.current?.scrollTo({top:0})}>↑ {t.createTab}</button>
           <BusinessStage composer movNotice={d.movNotice} copy={s} business={t} kind={kind} model={selected} key={previewJob?.id ?? kind} job={previewJob} onReuse={reusePrompt} onHistory={() => chooseTab("history")} onRefresh={() => void loadHistory(true)} refreshing={historyLoading} onJobUpdated={syncUpdatedJob} />
-          {visibleJobs.length>0 && <BusinessReel key={kind} jobs={visibleJobs} current={previewJob?.id} business={t} history={s.viewHistory} onHistory={()=>chooseTab("history")} onSelect={id=>{setSelectedJobId(id);focusPreview();}}/>}
+          {visibleJobs.length>0 && <BusinessReel key={"reel-"+kind} jobs={visibleJobs} current={previewJob?.id} business={t} history={s.viewHistory} onHistory={()=>chooseTab("history")} onSelect={id=>{setSelectedJobId(id);focusPreview();}}/>}
         </div>
         <div className={studio.editor}>
           {!access.keyConfigured ? <div className={styles.empty}><h2>{t.keyTab}</h2><p>{t.keyNeeded}</p><button className={styles.button} type="button" onClick={() => chooseTab("key")}>{t.keyTab}</button></div> : <form className={studio.editorForm} onSubmit={requestConfirmation}>
@@ -984,7 +989,7 @@ export default function BusinessWorkspace() {
       <BusinessPricePreview key={confirmation.clientRequestId} requestId={confirmation.clientRequestId} onSettled={setPreviewedRequest} locale={locale}
         onPending={() => setPreviewedRequest(null)}
         duration={confirmation.kind === "video" ? {
-          min: selected?.minSeconds, max: selected?.maxSeconds, fallback: selected?.defaultSeconds,
+          min: reviewModel?.minSeconds, max: reviewModel?.maxSeconds, fallback: reviewModel?.defaultSeconds,
           editing: confirmation.parameters.mode === "video-edit",
           clips: [
             ...(confirmation.parameters.personalVideoIds ?? []).map(id => personalVideos.find(asset => asset.id === id)?.src ?? ""),
@@ -1009,6 +1014,7 @@ export default function BusinessWorkspace() {
         {confirmation.kind === "image" ? <><dt>{operations.imageCount}</dt><dd>{confirmation.parameters.n ?? 1} · {confirmation.parameters.size}{confirmation.parameters.quality ? ` · ${confirmation.parameters.quality}` : ""}</dd></> : null}
         {confirmation.kind === "video" ? <><dt>{t.duration}</dt><dd>{confirmation.parameters.seconds === -1 ? d.automatic : `${confirmation.parameters.seconds}s`} · {confirmation.parameters.resolution} · {confirmation.parameters.aspect_ratio ?? (models.find(model => model.id === confirmation.parameters.model)?.dedicatedVideo?.aspectRatioFromSource ? dedicatedCopy.sourceAspect : "")}{confirmation.parameters.output_format ? ` · ${confirmation.parameters.output_format.toUpperCase()}` : ""}</dd></> : null}
       </dl>
+      {confirmation.parameters.businessAssetIds?.map(id=><Image key={id} alt={t.references} unoptimized src={"/api/business/provider-assets/uploads/"+encodeURIComponent(id)+"/preview"} width={130} height={96} style={{objectFit:"contain"}}/>)}
       {confirmation.parameters.referenceGenerationIds?.map(id=>{
         const src = jobs.find(job=>job.id===id)?.images?.[0]?.url;
         return src && <Image key={id} src={src} alt={t.references} width={140} height={96} style={{objectFit:"contain"}} unoptimized/>;

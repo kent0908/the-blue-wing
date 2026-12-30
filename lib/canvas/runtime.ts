@@ -10,6 +10,8 @@ export interface CanvasEditorRuntime {
   billingNotice: string;
   initialView?: "canvas" | "director";
   showDirector?: boolean;
+  appTitle?: string;
+  appNodes?: {id:string;type:CanvasNodeType;name:string;hint:string;data:Record<string,unknown>}[];
   allowedNodeTypes: CanvasNodeType[];
   videoModels?: { id: string; name: string }[];
   defaultNodeData: (type: CanvasNodeType) => Record<string, unknown>;

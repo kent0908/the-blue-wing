@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { assertBusinessOrigin, businessErrorResponse, businessJson, requireBusiness } from "@/lib/business";
-import { createBusinessWorkflow, listBusinessWorkflows, readBusinessWorkflowJson } from "@/lib/businessWorkflows";
+import { hasStudioApp, createBusinessWorkflow, listBusinessWorkflows, readBusinessWorkflowJson } from "@/lib/businessWorkflows";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +16,11 @@ export async function POST(req: NextRequest) {
   if ("error" in auth) return auth.error;
   try {
     assertBusinessOrigin(req);
-    return businessJson({ workflow: await createBusinessWorkflow(auth.user.id, auth.account.id, await readBusinessWorkflowJson(req)) }, 201);
+    const body=await readBusinessWorkflowJson(req);
+    if(hasStudioApp(body.graph)){
+      const verified=await requireBusiness(req,{adult:true});
+      if("error" in verified)return verified.error;
+    }
+    return businessJson({ workflow: await createBusinessWorkflow(auth.user.id, auth.account.id, body) }, 201);
   } catch (error) { return businessErrorResponse(req, error); }
 }

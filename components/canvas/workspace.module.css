@@ -42,6 +42,8 @@
 .workspace :is(.button,.back,.quiet):hover { background: #333; color: white; }
 .primary:hover { background: white; }
 /* taste-skill-ignore: the node palette is a floating overlay. */
+.appPalette summary {padding:14px 10px;color:#b8dbff;cursor:pointer;border-top:1px solid #ffffff20}
+.palette:has(.appPalette){max-height:72dvh;overflow-y:auto;overscroll-behavior:contain}
 .palette { position: absolute; left: 0; top: calc(100% + 10px); z-index: 40; width: 280px; padding: 8px; border: 1px solid #3b3b3b; border-radius: 8px; background: #222; box-shadow: 0 12px 32px #0006; }
 .paletteHeading { display: flex; align-items: center; justify-content: space-between; padding: 8px; font-size: 14px; }
 .paletteHeading button { min-width: 36px; min-height: 36px; font-size: 20px; }

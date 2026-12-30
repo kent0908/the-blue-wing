@@ -53,7 +53,7 @@ export function assertBusinessCanvasPreflight(graph: CanvasGraph, order: string[
     const node = byId.get(id)!;
     if (!INPUTS[node.type] || !record(node.data)) bad(copy.unavailableModel);
     const inputs = inputFacts(node);
-    if (node.type === "text") { facts.set(id, { kind: "text", text: String(node.data.text ?? "") }); continue; }
+    if (node.type === "text" && !node.data.studioApp) { facts.set(id, { kind: "text", text: String(node.data.text ?? "") }); continue; }
     if (node.type === "loadImage") {
       const items = node.data.businessItems;
       if (!Array.isArray(items) || !items.length || items.some(item => !record(item) || typeof item.uploadId !== "string" || !UUID.test(item.uploadId))) bad(copy.originalRequired);
@@ -68,13 +68,18 @@ export function assertBusinessCanvasPreflight(graph: CanvasGraph, order: string[
     }
     const model = models.find(model => model.id === node.data.model && model.modality === node.type);
     if (!model) throw new Error(copy.unavailableModel);
-    const basePrompt = (inputs.prompt?.kind === "text" ? inputs.prompt.text : "") || String(node.data.prompt ?? "");
+    const upstream=node.type==="text"?String(node.data.text??""):inputs.prompt?.kind==="text"?inputs.prompt.text:"";
+    const instruction=String(node.data.prompt??"");
+    if(node.data.studioApp&&(!instruction.trim()||node.type==="text"&&!upstream.trim()))bad(copy.missingPrompt);
+    const basePrompt=node.data.studioApp?[instruction,upstream].filter(Boolean).join("\n"):upstream||instruction;
     const prompt = node.type === "video" ? shotPrompt(basePrompt, node.data.shotNotes) : basePrompt;
     if (!prompt.trim()) bad(copy.missingPrompt);
     if (prompt.length > (model.promptMaxChars ?? 12000)) bad(copy.invalidSettings);
     const cjkLimit = model.dedicatedVideo?.cjkPromptMaxChars;
     if (cjkLimit && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(prompt) && prompt.length > cjkLimit) bad(copy.invalidSettings);
     const images = inputs.image?.kind === "image" ? inputs.image : undefined, count = images?.keys.length ?? 0;
+    if(node.type==="text"){facts.set(id,{kind:"text",text:prompt});continue;}
+    if(node.data.studioApp&&count!==(node.data.studioApp==="transition"?2:node.data.studioApp==="image2"?0:1))bad(copy.invalidReference);
     const sourceImageLimit = model.seedance?.references.image ?? 16;
     if (images && (images.originals > sourceImageLimit || images.generated > sourceImageLimit || new Set(images.keys).size !== count)) bad();
     if (count && !model.supportsReferences) bad();

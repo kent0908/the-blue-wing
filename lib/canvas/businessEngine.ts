@@ -27,7 +27,7 @@ export function createBusinessCanvasRunner(options: RunnerOptions) {
   const t = options.copy;
   return async (node: CanvasNode, inputs: Record<string, CanvasNode | undefined>, signal?: AbortSignal): Promise<NodeOutput> => {
     signal?.throwIfAborted();
-    if (node.type === "text") return { kind: "text", text: String(node.data.text ?? "") };
+    if (node.type === "text" && !node.data.studioApp) return { kind: "text", text: String(node.data.text ?? "") };
     if (node.type === "loadImage") {
       const items = node.data.businessItems as BusinessCanvasImageItem[] | undefined;
       if (!Array.isArray(items) || !items.length || items.some(item => !item || !UUID.test(item.uploadId))) throw new Error(t.originalRequired);
@@ -43,7 +43,9 @@ export function createBusinessCanvasRunner(options: RunnerOptions) {
     const model = options.models.find(model => model.id === node.data.model && model.modality === node.type);
     if (!model) throw new Error(t.unavailableModel);
     const upstreamText = inputs.prompt?.output;
-    const basePrompt = (upstreamText?.kind === "text" ? upstreamText.text : "") || String(node.data.prompt ?? "");
+    const input=node.type==="text"?String(node.data.text??""):upstreamText?.kind==="text"?upstreamText.text:"";
+    const instruction=String(node.data.prompt??"");
+    const basePrompt=node.data.studioApp?[instruction,input].filter(Boolean).join("\n"):input||instruction;
     const prompt = node.type === "video" ? shotPrompt(basePrompt, node.data.shotNotes) : basePrompt;
     if (!prompt.trim()) throw new Error(t.missingPrompt);
     const upstream = inputs.image?.output;
@@ -58,7 +60,8 @@ export function createBusinessCanvasRunner(options: RunnerOptions) {
     const parameters: Record<string, unknown> = { model: model.id, prompt };
     if (businessAssetIds.length) parameters.businessAssetIds = businessAssetIds;
     if (referenceGenerationIds.length) parameters.referenceGenerationIds = referenceGenerationIds;
-    if (node.type === "image") {
+    if(node.type==="text")parameters.max_tokens=1024;
+    else if (node.type === "image") {
       parameters.n = 1;
       parameters.size = model.sizes?.includes(String(node.data.size)) ? node.data.size : model.sizes?.[0];
       if (node.data.quality && model.imageControls?.some(control => control.key === "quality" && control.options?.includes(String(node.data.quality)))) parameters.quality = node.data.quality;
@@ -75,7 +78,7 @@ export function createBusinessCanvasRunner(options: RunnerOptions) {
       }
     }
     // Never retry a POST: an interrupted response may still have created a paid job.
-    const response = await request("/api/business/generations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientRequestId: crypto.randomUUID(), kind: node.type, parameters }), signal });
+    const response = await request("/api/business/generations", { method: "POST", headers: { "Content-Type": "application/json",...(node.data.studioApp?{"x-blue-wing-app":"1"}:{}) }, body: JSON.stringify({ clientRequestId: crypto.randomUUID(), kind: node.type, parameters }), signal });
     const body = await response.json().catch(() => null);
     if (!response.ok) throw new Error(body?.error?.message ?? t.failed);
     let job = body?.generation as BusinessGeneration | undefined;
@@ -93,6 +96,7 @@ export function createBusinessCanvasRunner(options: RunnerOptions) {
     }
     if (!job || job.status === "unknown") throw new Error(`${t.uncertain} (${jobId})`);
     if (job.status !== "completed") throw new Error(`${t.failed} (${jobId})`);
+    if(node.type==="text"&&job.text)return {kind:"text",text:job.text};
     if (node.type === "image" && job.images?.[0]?.url) return { kind: "image", items: [{ url: job.images[0].url, businessGenerationId: job.id }] };
     if (node.type === "video" && job.videoUrl) return { kind: "video", url: job.videoUrl };
     throw new Error(`${t.noOutput} (${jobId})`);

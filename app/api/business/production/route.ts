@@ -26,6 +26,16 @@ export async function GET(req:NextRequest) {
         and a.media_type='image' and a.blob_etag is not null
         order by a.id,w.updated_at desc,w.id
       ) portraits order by updated_at desc limit 60`,[auth.account.id,auth.user.id]);
-    return businessJson({cast:result.rows});
+    // Pinned upload IDs are account preferences. Recheck account and owner before returning names.
+    const pinned=[...new Set((req.nextUrl.searchParams.get("pinned")??"").split(",")
+      .filter(id=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)))].slice(0,120);
+    if(!pinned.length)return businessJson({cast:result.rows});
+    const own=await sql.query<{uploadId:string;name:string}>(`
+      select id as "uploadId",left(filename,80) as name from business_asset_uploads
+      where account_id=$1 and user_id=$2 and id=any($3::uuid[])
+        and media_type='image' and blob_etag is not null`,[auth.account.id,auth.user.id,pinned]);
+    const byId=new Map([...own.rows,...result.rows].map(p=>[p.uploadId,p]));
+    const cast=[...new Set([...pinned,...result.rows.map(p=>p.uploadId)])].flatMap(id=>byId.get(id)??[]);
+    return businessJson({cast});
   } catch(error){return businessErrorResponse(req,error);}
 }

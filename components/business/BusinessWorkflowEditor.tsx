@@ -1,5 +1,8 @@
 "use client";
 
+import {appNodes} from "@/lib/canvas/businessAppNodes";
+import {extras} from "@/lib/i18n/businessExtras";
+import {appCopy} from "@/lib/i18n/businessApps";
 import { isNewModel, newestFirst } from "@/lib/modelNew";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
@@ -23,10 +26,12 @@ interface Workflow { id: string; name: string; graph: CanvasGraph; version: stri
 interface Workspace { access: BusinessAccess; models: BusinessModel[]; workflow: Workflow }
 
 function NodeFields({ node, models, onChange, hidePrompt = false }: { node: CanvasNode; models: BusinessModel[]; onChange: (patch: Record<string, unknown>) => void; hidePrompt?: boolean }) {
-  const t = businessWorkflowsCopy(useLocale());
+  const localeForApp=useLocale(),t = businessWorkflowsCopy(localeForApp);
   const [picking, setPicking] = useState(false);
   const items = (node.data.businessItems ?? []) as BusinessCanvasImageItem[];
-  const choices = newestFirst(models.filter(model => model.modality === node.type));
+  const choices = newestFirst(models.filter(model => model.modality === node.type && (!node.data.studioApp||
+    (node.type==="video"?model.seedance?.modes.includes(node.data.studioApp==="transition"?"first-last-frame":"image-to-video"):
+      node.type!=="image"||node.data.studioApp==="image2"||model.supportsReferences))));
   const selected = choices.find(model => model.id === node.data.model);
   const audioAvailable = !selected?.nativeAudioResolutions?.length || selected.nativeAudioResolutions.includes(String(node.data.resolution ?? selected.resolutions?.[0]));
   const promptLimit = selected?.dedicatedVideo?.cjkPromptMaxChars && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(String(node.data.prompt ?? "")) ? selected.dedicatedVideo.cjkPromptMaxChars : selected?.promptMaxChars ?? 12000;
@@ -52,6 +57,7 @@ function NodeFields({ node, models, onChange, hidePrompt = false }: { node: Canv
     {field(t.model, <select value={String(node.data.model ?? "")} onChange={event => {
       const model = choices.find(item => item.id === event.target.value);
       if (!model) return;
+      if(node.type==="text"){onChange({model:model.id});return;}
       if (node.type === "image") {
         const size = String(node.data.size ?? "");
         onChange({ model: model.id, size: model.sizes?.includes(size) ? size : model.sizes?.[0] ?? "" });
@@ -73,9 +79,10 @@ function NodeFields({ node, models, onChange, hidePrompt = false }: { node: Canv
         resolution: firstFrame && supportedResolution ? resolution : model.nativeAudioResolutions?.[0] ?? model.resolutions?.[0] ?? "",
         aspect_ratio: firstFrame && model.aspectRatios?.includes(aspect) ? aspect : model.aspectRatios?.includes("16:9") ? "16:9" : model.aspectRatios?.[0] ?? "16:9",
         generate_audio: !!model.nativeAudioOnly,
-        mode: firstFrame ? "image-to-video" : "freestyle",
+        mode: node.data.studioApp==="transition"?"first-last-frame":firstFrame ? "image-to-video" : "freestyle",
       });
     }}><option value="" disabled>{t.model}</option>{choices.map(model => <option key={model.id} value={model.id}>{model.displayName}{isNewModel(model.id, choices) ? " · NEW" : ""}</option>)}</select>)}
+    {node.type==="text"&&field(appCopy[localeForApp].story,<textarea rows={4} value={String(node.data.text??"")} onChange={e=>onChange({text:e.target.value})}/>)}
     {!selected && <p role="alert">{t.unavailableModel}</p>}
     {!hidePrompt && field(t.prompt, <textarea rows={4} maxLength={promptLimit} placeholder={t.promptHint} value={String(node.data.prompt ?? "")} onChange={event => onChange({ prompt: event.target.value })} />)}
     {node.type === "image" && selected?.sizes?.length ? field(t.size, <select value={String(node.data.size ?? selected.sizes[0])} onChange={event => onChange({ size: event.target.value })}>{selected.sizes.map(size => <option key={size}>{size}</option>)}</select>) : null}
@@ -144,6 +151,7 @@ export default function BusinessWorkflowEditor({ id }: { id: string }) {
     };
     return {
       kind: "business", apiBasePath: "/api/business/workflows", backHref: "/business?tab=workflows", backLabel: t.back, billingNotice: t.billing, initialView: "canvas",
+      appNodes:workspace.access.adultVerified?appNodes(locale,models):undefined,appTitle:extras[locale].nodes,
       allowedNodeTypes: ["text", "loadImage", "image", "video", "director3d"], videoModels: models.filter(model => model.modality === "video").map(model => ({ id: model.id, name: model.displayName })),
       defaultNodeData: type => {
         if (type === "loadImage") return { items: [], businessItems: [] };
@@ -151,11 +159,12 @@ export default function BusinessWorkflowEditor({ id }: { id: string }) {
         const model = models.find(item => item.modality === type && !item.nsfw && (type !== "video" || !!item.seedance)) ?? models.find(item => item.modality === type && !item.nsfw);
         return type === "image" ? { prompt: "", model: model?.id ?? "", size: model?.sizes?.[0] ?? "" } : { prompt: "", model: model?.id ?? "", seconds: model?.defaultSeconds ?? model?.secondsOptions?.find(value => value > 0) ?? 5, resolution: model?.resolutions?.[0] ?? "", aspect_ratio: model?.aspectRatios?.includes("16:9") ? "16:9" : model?.aspectRatios?.[0] ?? "16:9", generate_audio: !!model?.nativeAudioOnly, mode: "freestyle" };
       },
-      renderNodeSettings: (node, onChange, location) => ["loadImage", "image", "video"].includes(node.type) ? <NodeFields node={node} models={models} onChange={onChange} hidePrompt={location === "director"} /> : undefined,
+      renderNodeSettings: (node, onChange, location) => node.data.studioApp || ["loadImage", "image", "video"].includes(node.type) ? <NodeFields node={node} models={models} onChange={onChange} hidePrompt={location === "director"} /> : undefined,
       runNode: createBusinessCanvasRunner({ models, copy: t, capture, onJob: rememberJob }),
       confirmRun: (graph, order) => {
+        if(!workspace.access.adultVerified&&graph.nodes.some(n=>n.data.studioApp))throw new Error(t.approval);
         assertBusinessCanvasPreflight(graph, order, models, t);
-        const paid = order.map(id => graph.nodes.find(node => node.id === id)!).filter(node => node.type === "image" || node.type === "video");
+        const paid = order.map(id => graph.nodes.find(node => node.id === id)!).filter(node => !!node.data.studioApp || node.type === "image" || node.type === "video");
         if (paid.length && !workspace.access.keyConfigured) throw new Error(t.keyRequired);
         if (paid.some(node => !models.some(model => model.id === node.data.model && model.modality === node.type))) throw new Error(t.unavailableModel);
         if (!paid.length) return true;
@@ -166,12 +175,12 @@ export default function BusinessWorkflowEditor({ id }: { id: string }) {
           // A connected still image does not add billable video seconds.
           // Image models may charge per reference, so keep their existing guard.
           const hasImage = graph.edges.some(edge => edge.toNode === id && edge.toPort === "image");
-          if (model && (node.type === "video" || (node.type === "image" && !hasImage))) {
+          if (model && (node.type === "text" && node.data.studioApp || node.type === "video" || (node.type === "image" && !hasImage))) {
             const video = node.type === "video";
             const size = model.sizes?.includes(String(node.data.size)) ? String(node.data.size) : model.sizes?.[0];
             const seconds = Number(node.data.seconds);
             if (!video || Number.isSafeInteger(seconds) && seconds > 0 && model.resolutions?.includes(String(node.data.resolution)) && model.aspectRatios?.includes(String(node.data.aspect_ratio))) {
-              row.settings = { model: model.id, kind: node.type, count: 1, size, seconds: video ? seconds : undefined, resolution: video ? String(node.data.resolution) : undefined, aspect: video ? String(node.data.aspect_ratio) : undefined, audio: model.supportsAudio ? !!model.nativeAudioOnly || node.data.generate_audio === true : false, referenceCount: hasImage ? 1 : 0, videoInput: false, rewrite: false };
+              row.settings = { model: model.id, kind: node.type, count: 1, size, seconds: video ? seconds : undefined, resolution: video ? String(node.data.resolution) : undefined, aspect: video ? String(node.data.aspect_ratio) : undefined, audio: model.supportsAudio ? !!model.nativeAudioOnly || node.data.generate_audio === true : false, referenceCount: node.data.studioApp==="transition"?2:hasImage ? 1 : 0, videoInput: false, rewrite: false };
             }
           }
           return row;
@@ -179,7 +188,7 @@ export default function BusinessWorkflowEditor({ id }: { id: string }) {
         return new Promise<boolean>(resolve => { setRunPlan({ nodes, resolve }); });
       },
     };
-  }, [workspace, t, tr, rememberJob]);
+  }, [workspace, locale, t, tr, rememberJob]);
   if (!workspace || workspace.workflow.id !== id || !runtime) return <section className={styles.status}><p role={error ? "alert" : "status"}>{error || t.loading}</p>{error && <button className={styles.button} onClick={() => void load()}>{t.retry}</button>}<Link href="/business?tab=workflows">{t.goStudio}</Link></section>;
   return <div className={styles.editor}>
     {runPlan && <BusinessWorkflowReview nodes={runPlan.nodes} onFinish={finishReview} />}

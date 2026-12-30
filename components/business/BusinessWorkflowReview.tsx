@@ -18,17 +18,17 @@ export default function BusinessWorkflowReview({ nodes, onFinish }: { nodes: Wor
   const [quotes, setQuotes] = useState<Record<string, boolean>>({});
   const [accepted, setAccepted] = useState(false);
   const onSettled = useCallback((id: string, hasTotal = false) => setQuotes(current => ({ ...current, [id]: hasTotal })), []);
-  const paid = nodes.filter(({ node }) => node.type === "image" || node.type === "video");
+  const paid = nodes.filter(({ node }) => !!node.data.studioApp || node.type === "image" || node.type === "video");
   const loading = paid.some(row => row.settings && quotes[row.node.id] === undefined);
   const unknown = paid.some(row => !row.settings || quotes[row.node.id] === false);
   return <BusinessDialog className={styles.reviewDialog} title={t.reviewTitle} onClose={() => onFinish(false)}>
     <p className={styles.plan}>{copy.runNotice}</p>
     <h3 className={styles.reviewHeading}>{copy.runSummary}</h3>
     <ol className={styles.runList}>{nodes.map(({ node, label, settings }, index) => {
-      const generates = node.type === "image" || node.type === "video";
+      const generates = !!node.data.studioApp || node.type === "image" || node.type === "video";
       return <li key={node.id}>
         <div className={styles.runHeading}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{label}</strong><small>{generates ? copy.newGeneration : copy.sourceOnly}</small></div></div>
-        {generates && <p className={styles.runSettings}>{node.type === "video" ? `${settings?.seconds ?? node.data.seconds ?? "—"}s · ${settings?.resolution ?? node.data.resolution ?? "—"} · ${settings?.aspect ?? node.data.aspect_ratio ?? "—"}` : String(settings?.size ?? node.data.size ?? "—")}</p>}
+        {generates && node.type!=="text" && <p className={styles.runSettings}>{node.type === "video" ? `${settings?.seconds ?? node.data.seconds ?? "—"}s · ${settings?.resolution ?? node.data.resolution ?? "—"} · ${settings?.aspect ?? node.data.aspect_ratio ?? "—"}` : String(settings?.size ?? node.data.size ?? "—")}</p>}
         {settings ? <BusinessPricePreview requestId={node.id} settings={settings} locale={locale} onSettled={onSettled} /> : generates ? <p className={styles.runUnknown}>{copy.unknownPrice}</p> : null}
       </li>;
     })}</ol>

@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   catch (error) { return businessErrorResponse(req, error); }
 }
 export async function POST(req: NextRequest) {
-  const auth = await requireBusiness(req);
+  const auth = await requireBusiness(req,{adult:req.headers.get("x-blue-wing-app")==="1"});
   if ("error" in auth) return auth.error;
   try {
     assertBusinessOrigin(req);

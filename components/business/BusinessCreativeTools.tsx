@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useLocale } from "@/lib/i18n/client";
+import { appCopy } from "@/lib/i18n/businessApps";
 import { toolsCopy } from "@/lib/i18n/businessTools";
 import { businessCopy } from "@/lib/i18n/business";
 import { plannerCatalog, checkBrief } from "@/lib/canvas/workflowAgent";
@@ -19,6 +20,9 @@ import type { BusinessGeneration, BusinessKind, BusinessModel, BusinessSubmissio
 import css from "./BusinessCreativeTools.module.css";
 
 type Props = {
+  controls:Ref<{open:(section:Section)=>void;close:()=>void}>;
+  accountId:string;
+  history:()=>void;
   models: BusinessModel[];
   kind: BusinessKind;
   selected?: BusinessModel;
@@ -106,6 +110,7 @@ export default function BusinessCreativeTools(props:Props) {
       parameters:frameParameters(selected,active.id,motion,duration,choice,sound)});
   }
 
+  useImperativeHandle(props.controls,()=>({open,close}));
   if(!props.adult) return <div className={css.tools}>
     <button type="button" onClick={()=>setTool("verify")}>{labels.hub} · 18+</button>
     {tool==="verify"&&<BusinessDialog title={labels.hub} onClose={close}>
@@ -115,8 +120,11 @@ export default function BusinessCreativeTools(props:Props) {
   </div>;
   return <div className={css.tools} data-business-tools="">
     <button type="button" className={css.hub} onClick={()=>open("gallery")}>{labels.hub} ↗</button>
-    {tool==="hub"&&<BusinessProduction start={section} draft={!!(shots.length||script||name||look)}
-      kinds={Array.from(new Set(models.map(m=>m.modality)))} onClose={()=>backToBoard?setTool("board"):close()}
+    <button type="button" data-app-launch="" onClick={()=>open("apps")}>{appCopy[locale].hall}</button>
+    {tool==="hub"&&<BusinessProduction start={section} fromBoard={backToBoard} accountId={props.accountId} jobs={props.jobs}
+      models={models} current={selected?.id} prompt={prompt} blocked={props.blocked} review={props.onReview}
+      onHistory={()=>{close();props.history();}} draft={!!(shots.length||script||name||look)}
+      onClose={()=>backToBoard?setTool("board"):close()}
       onBoard={()=>setTool("board")} onFrame={compatible?()=>setTool("frame"):undefined}
       onDeleted={d=>{props.deleted(d);if(cast?.uploadId===d.id)setCast(undefined);}}
       onLibrary={()=>{close();props.openLibrary();}}
