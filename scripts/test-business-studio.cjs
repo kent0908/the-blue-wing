@@ -41,6 +41,7 @@ function install(handlers, context) {
 
 const { parseBusinessStudioLocation, businessStudioHref } = load('lib/businessStudio.ts');
 const parse = query => parseBusinessStudioLocation(new URLSearchParams(query));
+assert.deepEqual(parse("kind=video&tab=sand"), {kind:"video",modelId:"",tab:"create"});
 assert.deepEqual(parse(''), { kind: 'image', modelId: '', tab: 'create' }, 'An empty URL starts in the image studio');
 for (const kind of ['image', 'video', 'text']) {
   for (const tab of ['create', 'key', 'history', 'assets', 'usage', 'models', 'workflows']) {
@@ -125,6 +126,8 @@ function context() {
     businessStudioHref,
     startTransition: callback => callback(),
     router: { push: (...args) => pushes.push(args) },
+    selectedJobId:'old-result',
+    setSelectedJobId: value => { state.selectedJobId = value; },
     setSize: value => { state.size = value; },
     setResolution: value => { state.resolution = value; },
     setAssetIds: value => { state.assetIds = typeof value === 'function' ? value(state.assetIds) : value; },
@@ -175,6 +178,13 @@ function assertPush(pushes, expected) {
 for (const kind of ['image', 'video', 'text']) {
   const { state, pushes } = context();
   state.chooseKind(kind);
+  if (kind === 'video') {
+    assert.deepEqual(Array.from(state.assetIds),[71,72]);
+    assert.equal(state.selectedJobId,'old-result');
+    assertPush(pushes, {kind, modelId:'fixture-old-video', tab:'create'});
+    continue;
+  }
+  assert.equal(state.selectedJobId,null);
   assertReset(state);
   assert.equal(state.apiKey, '', 'Leaving key setup clears unsaved secret input');
   assertPush(pushes, { kind, modelId: '', tab: 'create' });
@@ -192,6 +202,14 @@ for (const tab of ['create', 'key', 'history', 'assets', 'usage', 'models', 'wor
   assert.equal(state.error, '');
   assert.equal(state.notice, '');
   assertPush(pushes, { kind: 'video', modelId: 'fixture-old-video', tab });
+}
+{
+  const {state,pushes}=context();
+  state.models.push({id:state.selected.id,modality:'video'});
+  state.chooseModel(state.selected.id);
+  assert.deepEqual(Array.from(state.assetIds),[71,72],'Reselecting a model keeps the references');
+  assert.equal(state.selectedJobId,'old-result');
+  assertPush(pushes,{kind:'video',modelId:state.selected.id,tab:'create'});
 }
 for (const id of ['fixture-image', 'minimax-h3', 'fixture-text']) {
   const { state, pushes } = context();
@@ -321,7 +339,6 @@ const { default: BusinessStudioNav } = load('components/business/BusinessStudioN
   '@/components/Icons': icons,
   '@/components/ModelLogo': function fixtureModelLogo() {},
   '@/lib/i18n/client': {useLocale:()=>navLocale},
-  '@/lib/i18n/sandBatch': load('lib/i18n/sandBatch.ts'),
   '@/lib/i18n/businessOperations': {businessOperationsCopy},
   '@/lib/i18n/businessWorkflows': {businessWorkflowsCopy},
   './BusinessStudio.module.css': new Proxy({}, { get: (_target, name) => String(name) }),
@@ -358,7 +375,8 @@ for (const locale of ['zh-Hant', 'zh-Hans', 'en', 'ja']) {
     assert.deepEqual(events, [['kind', kind]], 'Choosing a studio emits one navigation, avoiding duplicate router history entries');
     assert.equal(currentSearch, '', 'Choosing another modality clears the old model search');
   }
-  for (const [label, tab] of [[load('lib/i18n/sandBatch.ts').sandBatchCopy(locale).nav,'sand'],[businessWorkflowsCopy(locale).nav,'workflows'],[businessOperationsCopy(locale).keys,'key'],[businessOperationsCopy(locale).work,'history'],[businessOperationsCopy(locale).assets,'assets'],[businessOperationsCopy(locale).usage,'usage'],[businessOperationsCopy(locale).models,'models']]) {
+  assert(!JSON.stringify(tree).includes("Sand AI"), "Retired batch action is absent on desktop and mobile");
+  for (const [label, tab] of [[businessWorkflowsCopy(locale).nav,'workflows'],[businessOperationsCopy(locale).keys,'key'],[businessOperationsCopy(locale).work,'history'],[businessOperationsCopy(locale).assets,'assets'],[businessOperationsCopy(locale).usage,'usage'],[businessOperationsCopy(locale).models,'models']]) {
     events.length = 0;
     buttonFor(tree, label).props.onClick();
     assert.deepEqual(events, [['tab', tab]], 'Utility controls open only their matching business view');

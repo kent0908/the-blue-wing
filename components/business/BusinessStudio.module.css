@@ -140,11 +140,25 @@
 .createLayout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "preview" "editor";
+  grid-template-areas: "tools" "editor" "preview";
   gap: 14px;
   width: min(100%, 1020px);
   margin-inline: auto;
   min-width: 0;
+}
+.toolSlot {grid-area:tools;min-width:0}
+.backToEditor {font-size:14px;color:var(--desk-muted);min-height:44px;cursor:pointer}
+@media (min-width:1160px) {
+  .createLayout {
+    width:min(100%,1580px);
+    grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);
+    grid-template-areas:"tools preview" "editor preview";
+    grid-template-rows:auto 1fr;
+    align-items:start;
+    column-gap:22px;
+  }
+  .backToEditor {display:none}
+  .editor .coreControls {grid-template-columns:minmax(0,1fr)}
 }
 .editor { grid-area: editor; min-width: 0; }
 .preview { grid-area: preview; min-width: 0; scroll-margin-block-start: 12px; }
@@ -164,6 +178,10 @@
 .assetDialog.assetDialog { width: min(960px, calc(100vw - 20px)); max-height: 90dvh; padding: clamp(12px, 3vw, 24px); border-radius: 12px; color: #eee; border-color: #404347; background: #191b1d; }
 .assetDialogActions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-block: 8px 16px; gap: 8px; font-size: 13px; }
 .reviewActions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; border-top: 1px solid var(--desk-rule); padding-top: 14px; }
+@media (min-height:650px) and (min-width:1160px) {
+  .editorForm .reviewActions {position:sticky;bottom:0;z-index:2;background:#17191b;padding:10px 0}
+  .workspaceBody:has(.editorForm) {scroll-padding-bottom:110px;padding-bottom:0}
+}
 .reviewActions > p { margin: 0; }
 .reviewActions > button { margin-left: auto; }
 

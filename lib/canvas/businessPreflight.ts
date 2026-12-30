@@ -1,7 +1,7 @@
 import type { BusinessModel } from "@/components/business/types";
 import type { BusinessWorkflowsCopy } from "@/lib/i18n/businessWorkflows";
 import { assertBusinessSeedanceReferences, type BusinessSeedanceMode } from "../businessSeedance";
-import { assertBusinessDedicatedVideoReferences, type BusinessDedicatedVideoMode } from "../businessDedicatedVideo";
+import { buildBusinessDedicatedVideoPayload, assertBusinessDedicatedVideoReferences, type BusinessDedicatedVideoMode } from "../businessDedicatedVideo";
 import { buildBusinessWan3Payload } from "../businessWan3";
 import type { CanvasGraph, CanvasNode, PortType } from "./types";
 import { shotPrompt } from "./storyboard";
@@ -111,6 +111,16 @@ export function assertBusinessCanvasPreflight(graph: CanvasGraph, order: string[
     const refs = Array.from({ length: count }, () => ({ type: "image" as const }));
     try {
       if (model.seedance) assertBusinessSeedanceReferences(model.seedance, String(node.data.mode || "freestyle") as BusinessSeedanceMode, refs);
+      else if (model.dedicatedVideo && ["kling4.5","magi2","happywan","omni"].includes(model.dedicatedVideo.family)) {
+        // Multi-mode adapters default to text-only. Check the selected mode using the
+        // same builder as submission, before charging for any upstream images.
+        buildBusinessDedicatedVideoPayload({
+          model:model.id, prompt, seconds, resolution,
+          mode:node.data.mode || "freestyle",
+          aspect_ratio:model.aspectRatios?.includes(String(node.data.aspect_ratio)) ? node.data.aspect_ratio : model.aspectRatios?.includes("16:9") ? "16:9" : model.aspectRatios?.[0],
+          ...(model.supportsAudio ? {generate_audio:model.nativeAudioOnly || node.data.generate_audio === true} : {})
+        }, refs.map((ref,index)=>({...ref,url:"https://owned.invalid/reference-"+index+".png"})));
+      }
       else if (model.dedicatedVideo) assertBusinessDedicatedVideoReferences(model.dedicatedVideo, String(node.data.mode || "freestyle") as BusinessDedicatedVideoMode, refs);
       else if (count) bad();
     } catch { bad(); }

@@ -28,7 +28,7 @@ export interface ModelPage {
   bestFor: string[];
   notFor: string[];
   updatedAt: string;
-  workspace?: "business" | "sand";
+  workspace?: "business";
   sourceUrl?: string;
   faqs?: { question: string; answer: string }[];
   businessSlug?: string;
@@ -37,10 +37,6 @@ export interface ModelPage {
 const D = "2026-09-15";
 
 export const MODEL_PAGES: ModelPage[] = [
-  { slug: "magi-2-batch", id: "magi-2", kind: "video", vendor: "Sand AI", workspace: "sand", updatedAt: "2026-12-08",
-    tagline: k("每行一個鏡頭，批次製作短片。"), blurb: k("連接 Sand AI 金鑰後，在商務工作室每行輸入一個鏡頭。每批最多 50 支，每支 5 秒、16:9、1080p。"),
-    bestFor: [k("分鏡試稿與多版本文案")], notFor: [k("需要立即交付的單一鏡頭")], sourceUrl: "https://platform.sand.ai/docs/batches/",
-    faqs: [{ question: k("如何使用這個商務模型？"), answer: k("連接 Sand AI 金鑰後，在商務工作室每行輸入一個鏡頭。每批最多 50 支，每支 5 秒、16:9、1080p。") }, { question: k("商務模型的費用如何計算？"), answer: k("Sand AI 按實際派送項目計費。批次權限須由你的 Sand AI 組織開通。") }] },
   { slug: "seedance-2-6-studio", id: "SIRAYA-Seedance-2.6", kind: "video", vendor: "ByteDance", updatedAt: "2026-12-22", businessSlug: "seedance-2-6",
     tagline: k("把風留在畫面裡。"), blurb: k("用 4K 拍一個慢推鏡頭。先寫光線落在哪裡，再寫衣角、樹葉或水面怎麼動。"),
     bestFor: [k("角色動作")], notFor: [k("影片參照")] },
@@ -243,8 +239,6 @@ export interface ModelSpecs {
 
 /** Everything the studio would let a user set for this model, read from the real helpers. */
 export function modelSpecs(page: ModelPage): ModelSpecs {
-  if (page.workspace === "sand") return { modes: [k("文字生影片")], resolutions: ["1080p"], sizes: [], minSeconds: 5, maxSeconds: 5, maxRefs: 0,
-    videoRef: false, refImages: false, negativePrompt: false, transparentBg: false, quality: false };
   if (page.workspace === "business") {
     const model = buildBusinessModelCatalog({ data: [{ id: page.id }] }).models[0];
     if (!model) throw new Error(`Public model has no business adapter: ${page.id}`);

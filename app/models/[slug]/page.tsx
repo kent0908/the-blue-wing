@@ -78,9 +78,8 @@ export default async function ModelPageView({ params }: { params: Promise<{ slug
   const faq = faqFor(t, tr, page, name, specs, pricing);
   const unitWord = pricing ? (pricing.unit === "秒" ? M.sec : M.img) : "";
   const siblings = MODEL_PAGES.filter((m) => m.kind === page.kind && m.slug !== page.slug);
-  const sand = page.workspace === "sand";
-  const providerLabel = sand ? tr("商務工作室 · 自備 Sand AI 金鑰") : tr("商務工作室 · 自備 SIRAYA 金鑰");
-  const studioHref = sand ? "/business?kind=video&tab=sand" : page.workspace ? `/business?kind=${page.kind}&model=${encodeURIComponent(page.id)}` : `/studio?mode=${page.kind}&model=${encodeURIComponent(page.id)}`;
+  const providerLabel = tr("商務工作室 · 自備 SIRAYA 金鑰");
+  const studioHref = page.workspace ? `/business?kind=${page.kind}&model=${encodeURIComponent(page.id)}` : `/studio?mode=${page.kind}&model=${encodeURIComponent(page.id)}`;
   const appLd = jsonLd({
     "@type": "SoftwareApplication",
     name: `${name} on ${SITE_NAME}`,
@@ -110,11 +109,11 @@ export default async function ModelPageView({ params }: { params: Promise<{ slug
         </header>
         <p className="mt-5 text-[16px] leading-7 text-[#dcdcdc]">{tr(page.tagline)}</p>
         <p className="mt-3 text-[14.5px] leading-7 text-[#b8b8b8]">{tr(page.blurb)}</p>
-        {page.workspace && <aside className="mt-5 rounded-xl border border-[#315747] p-4 text-sm leading-7 text-[#b8d9cc]"><strong>{providerLabel}</strong><p>{sand ? tr(page.blurb) : tr("此頁說明商務工作室目前開放的功能。模型須由你的 SIRAYA 金鑰授權；費用由 SIRAYA 收取，不使用一般創作點數。")}</p></aside>}
+        {page.workspace && <aside className="mt-5 rounded-xl border border-[#315747] p-4 text-sm leading-7 text-[#b8d9cc]"><strong>{providerLabel}</strong><p>{tr("此頁說明商務工作室目前開放的功能。模型須由你的 SIRAYA 金鑰授權；費用由 SIRAYA 收取，不使用一般創作點數。")}</p></aside>}
         {page.businessSlug && <p className="mt-4"><Link className="text-[#7ff0cd] underline" href={`/models/${page.businessSlug}`}>{tr("商務版本與規格")} ↗</Link></p>}
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href={studioHref} className="rounded-full bg-[#7ff0cd] px-5 py-2.5 text-[13.5px] font-semibold text-[#0a1a16] hover:brightness-110">{fmt(M.startWith, { name })}</Link>
-          <Link href={sand ? "https://platform.sand.ai/docs/credits/" : page.workspace ? "/business?tab=usage" : "/pricing"} className="rounded-full border border-[#2a2a2a] px-5 py-2.5 text-[13.5px] text-[#dcdcdc] hover:border-[#444]">{page.workspace ? tr("商務模型的費用如何計算？") : M.seePricing}</Link>
+          <Link href={page.workspace ? "/business?tab=usage" : "/pricing"} className="rounded-full border border-[#2a2a2a] px-5 py-2.5 text-[13.5px] text-[#dcdcdc] hover:border-[#444]">{page.workspace ? tr("商務模型的費用如何計算？") : M.seePricing}</Link>
         </div>
 
         <section className="mt-10">
@@ -136,7 +135,7 @@ export default async function ModelPageView({ params }: { params: Promise<{ slug
                 <Row k={M.quality} v={specs.quality ? M.qualityV : M.fixed} />
               </>
             )}
-            <Row k={page.workspace ? tr("商務模型的費用如何計算？") : M.credits} v={sand ? tr("Sand AI 按實際派送項目計費。批次權限須由你的 Sand AI 組織開通。") : page.workspace ? tr("依 SIRAYA 帳號的即時費率與實際用量計費。送出前請查看預估費用；功能與額度依金鑰授權而定。") : pricing ? `${M.per}${unitWord} ${pricing.perUnit}${M.creditUnit} — ${pricing.examples.map((e) => `${tr(e.label, e.vars)} ${e.credits}${M.creditUnit}`).join(M.exampleSep)}` : M.byRateCard} />
+            <Row k={page.workspace ? tr("商務模型的費用如何計算？") : M.credits} v={page.workspace ? tr("依 SIRAYA 帳號的即時費率與實際用量計費。送出前請查看預估費用；功能與額度依金鑰授權而定。") : pricing ? `${M.per}${unitWord} ${pricing.perUnit}${M.creditUnit} — ${pricing.examples.map((e) => `${tr(e.label, e.vars)} ${e.credits}${M.creditUnit}`).join(M.exampleSep)}` : M.byRateCard} />
           </dl>
         </section>
 

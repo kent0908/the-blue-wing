@@ -1,8 +1,6 @@
 "use client";
 import { isNewModel, newestFirst } from "@/lib/modelNew";
 import { promptReviewCopy } from "@/lib/i18n/businessPromptReview";
-import BusinessSandBatch from "./BusinessSandBatch";
-import { sandBatchCopy } from "@/lib/i18n/sandBatch";
 import BusinessSetupProgress from "./BusinessSetupProgress";
 import { studioDesignCopy } from "@/lib/i18n/studioDesign";
 
@@ -18,7 +16,8 @@ import BusinessAdultDeclaration from "./BusinessAdultDeclaration";
 import BusinessDialog from "./BusinessDialog";
 import BusinessPricePreview from "./BusinessPricePreview";
 import BusinessStudioNav from "./BusinessStudioNav";
-import BusinessStage from "./BusinessStage";
+import BusinessStage, { BusinessReel } from "./BusinessStage";
+import BusinessCreativeTools from "./BusinessCreativeTools";
 import BusinessSeedanceControls from "./BusinessSeedanceControls";
 import BusinessAssets, { type BusinessAssetDeletion, type BusinessAssetRecord } from "./BusinessAssets";
 import BusinessUsage from "./BusinessUsage";
@@ -355,8 +354,8 @@ export default function BusinessWorkspace() {
   const navigate = (nextKind: BusinessKind, nextModel: string, nextTab: BusinessStudioTab) => startTransition(() => router.push(businessStudioHref({ kind: nextKind, modelId: nextModel, tab: nextTab }), { scroll: false }));
   const setTab = (value: BusinessStudioTab) => navigate(kind, modelId || selected?.id || "", value);
   const chooseTab = (value: BusinessStudioTab) => { setConfirmation(null); setApiKey(""); setError(""); setNotice(""); setTab(value); };
-  const chooseKind = (value: BusinessKind) => { resetSelection(); setApiKey(""); navigate(value, "", "create"); };
-  const chooseModel = (value: string) => { const model = models.find(item => item.id === value); if (!model) return; resetSelection(); setSeconds(model.defaultSeconds ?? Math.min(model.maxSeconds ?? 5, Math.max(model.minSeconds ?? 2, 5))); navigate(model.modality, model.id, "create"); };
+  const chooseKind = (value: BusinessKind) => { if(value===kind) return chooseTab("create"); setSelectedJobId(null); resetSelection(); setApiKey(""); navigate(value, "", "create"); };
+  const chooseModel = (value: string) => { const model = models.find(item => item.id === value); if (!model) return; if(value===selected?.id && model.modality===kind) return chooseTab("create"); setSelectedJobId(null); resetSelection(); setSeconds(model.defaultSeconds ?? Math.min(model.maxSeconds ?? 5, Math.max(model.minSeconds ?? 2, 5))); navigate(model.modality, model.id, "create"); };
   const chooseVideoMode = (value: BusinessSeedanceMode) => {
     const capability = selected?.seedance;
     if (capability) {
@@ -513,6 +512,7 @@ export default function BusinessWorkspace() {
     if (restoredContext.current === next) {
       restoredContext.current = null;
     } else if (selectionContext.current !== null && selectionContext.current !== next) {
+      setSelectedJobId(null);
       resetSelection();
     }
     selectionContext.current = next;
@@ -767,6 +767,7 @@ export default function BusinessWorkspace() {
     setReferenceOrder(keys); setConfirmation(null);
   };
   const confirmationReferences = confirmation ? orderMentionReferences([
+    ...(confirmation.parameters.referenceGenerationIds ?? []).map(id => ({key:"generated:"+id,name:jobs.find(job=>job.id===id)?.model ?? t.references,type:"image" as const})),
     ...(confirmation.parameters.assetIds ?? []).map(id => ({ key: `local:${id}`, name: assets.find(asset => asset.id === id)?.name ?? t.references, type: "image" as const })),
     ...(confirmation.parameters.personalVideoIds ?? []).map(id => ({ key: `local:${id}`, name: personalVideos.find(asset => asset.id === id)?.name ?? t.references, type: "video" as const })),
     ...(confirmation.parameters.businessAssetIds ?? []).map(id => ({ key: `business:${id}`, name: imageBusinessAssets.find(asset => asset.uploadId === id)?.name ?? t.references, type: "image" as const })),
@@ -779,7 +780,13 @@ export default function BusinessWorkspace() {
     historyVersion.current++;
     setJobs(current => current.map(old => old.id === job.id ? job : old));
   };
-  const previewJob = visibleJobs.find(job => job.id === selectedJobId) ?? visibleJobs[0];
+  const previewJob = visibleJobs.find(job => job.id === selectedJobId) ?? visibleJobs.find(job => job.model === selected?.id);
+  const focusPreview = () => {
+    const pane = workspacePreview.current, root = workspaceScroll.current;
+    if(!pane || !root) return;
+    pane.focus({preventScroll:true});
+    root.scrollBy({top:pane.getBoundingClientRect().top-root.getBoundingClientRect().top-12,behavior:"instant"});
+  };
   const restorePrompt = (job: BusinessGeneration, setup: BusinessReuseSetup | null) => {
     const model = models.find(item => item.id === job.model && item.modality === job.kind);
     if (!model) { setError(resultsCopy.missingModel); return; }
@@ -851,29 +858,40 @@ export default function BusinessWorkspace() {
   useEffect(() => { workspaceScroll.current?.scrollTo({ top: 0, behavior: "instant" }); }, [tab, kind]);
   const dateLabel = (date: string) => { const parsed = new Date(date); return Number.isNaN(parsed.getTime()) ? "—" : new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(parsed); };
 
-  const title = tab === "sand" ? sandBatchCopy(locale).nav : tab === "create" ? (kind === "image" ? s.imageTitle : kind === "video" ? s.videoTitle : s.textTitle) : tab === "key" ? operations.keys : tab === "assets" ? operations.assetTitle : tab === "usage" ? operations.usage : tab === "models" ? operations.models : tab === "workflows" ? workflowsCopy.nav : operations.work;
+  const title = tab === "create" ? (kind === "image" ? s.imageTitle : kind === "video" ? s.videoTitle : s.textTitle) : tab === "key" ? operations.keys : tab === "assets" ? operations.assetTitle : tab === "usage" ? operations.usage : tab === "models" ? operations.models : tab === "workflows" ? workflowsCopy.nav : operations.work;
   return <div className={studio.shell} data-business-workspace>
     <BusinessStudioNav copy={s} business={t} approved={approved} keyConfigured={!!access?.keyConfigured} modelsLoading={modelsLoading} models={models} kind={kind} selectedId={selected?.id ?? ""} tab={tab} onKind={chooseKind} onModel={chooseModel} onTab={chooseTab} />
     <div className={studio.body}>
     {approved && <header className={studio.workspaceHeader}><div className={studio.workspaceHeaderInner}>
       <div><h1>{title}</h1>{access.account?.companyName && <p>{access.account.companyName}</p>}</div>
-      {tab === "create" && (previewJob
-        ? <button className={styles.small} type="button" aria-controls="business-preview" onClick={() => { workspacePreview.current?.focus({ preventScroll: true }); workspacePreview.current?.scrollIntoView({ block: "start", behavior: "instant" }); }}>{s.previewTitle}</button>
+      {tab === "create" && (visibleJobs.length > 0
+        ? <button className={styles.small} type="button" aria-controls="business-preview" onClick={focusPreview}>{s.previewTitle}</button>
         : <button className={studio.keyStatus} data-connected={access.keyConfigured} type="button" onClick={() => chooseTab("key")}>{access.keyConfigured ? s.keyConnected : t.keyTab}</button>)}
     </div></header>}
     <div className={studio.workspaceBody} ref={workspaceScroll}>
     <div className={approved ? studio.activeContent : studio.entry}>
     {!approved && <><h1>{studioDesignCopy(locale).setup}</h1><p>{studioDesignCopy(locale).setupHint}</p></>}
-    {auth !== "loading" && (!approved || (!access?.keyConfigured && tab !== "sand")) && <BusinessSetupProgress step={auth !== "signedIn" ? 0 : !approved ? access?.account?.status === "pending" ? 2 : 1 : 3} />}
+    {auth !== "loading" && (!approved || !access?.keyConfigured) && <BusinessSetupProgress step={auth !== "signedIn" ? 0 : !approved ? access?.account?.status === "pending" ? 2 : 1 : 3} />}
     {error ? <p role="alert" className={styles.feedback}>{error}</p> : null}{notice || reuseLoading || submitting ? <p role="status" className={styles.success}>{submitting ? resultsCopy.registering : reuseLoading ? resultsCopy.reuseLoading : notice}</p> : null}
     {auth === "loading" ? <p className={styles.description} role="status">{t.loading}</p> : auth === "signedOut" ? <section className={styles.panel}><div className={styles.row}><Link href={`/login?next=${encodeURIComponent(businessStudioHref({ kind, modelId, tab }))}`} className={styles.button}>{t.login}</Link></div></section> : auth === "unverified" ? <p className={styles.warning}>{t.verifyEmail}</p> : !access ? <section className={styles.panel}><button className={styles.secondary} onClick={refresh} disabled={loading}>{loading ? t.checking : t.refresh}</button></section> : !approved ? <section className={styles.panel}>
       <div className={styles.panelHead}><div><h2 className={styles.heading}>{t.applyTitle}</h2><p className={styles.description}>{t.applyText}</p></div><button type="button" className={styles.small} onClick={refresh} disabled={loading}>{loading ? t.checking : t.refresh}</button></div>
       {access.account ? <div className={styles.stateCard}><span className={styles.status}>{t[access.account.status]}</span><p>{access.account.status === "pending" ? t.pendingText : access.account.status === "rejected" ? t.rejectedText : t.suspendedText}</p>{access.account.reviewNote ? <p className={styles.review}><strong>{t.reviewNote}</strong><br />{access.account.reviewNote}</p> : null}</div> : null}
       {access.account?.status !== "suspended" ? <form className={styles.form} onSubmit={apply}><label className={styles.field}>{t.company}<input required minLength={1} maxLength={120} value={company} onChange={e => setCompany(e.target.value)} placeholder={t.companyPlaceholder} autoComplete="organization" /></label><label className={styles.field}>{t.useCase}<textarea required minLength={10} maxLength={2000} value={useCase} onChange={e => setUseCase(e.target.value)} placeholder={t.useCasePlaceholder} /></label><div><button type="submit" className={styles.button} disabled={applying}>{applying ? t.applying : access.account ? t.reapply : t.apply}</button></div></form> : null}
     </section> : <>
-      <section id={`business-panel-${tab}`} aria-label={tab === "sand" ? sandBatchCopy(locale).nav : tab === "create" ? t.createTab : tab === "key" ? t.keyTab : tab === "workflows" ? workflowsCopy.nav : tab === "assets" ? operations.assets : tab === "usage" ? operations.usage : tab === "models" ? operations.models : t.historyTab} className={tab === "create" ? studio.createLayout : tab === "workflows" ? workflowStyles.workspacePanel : tab === "key" ? `${studio.section} ${studio.keyPanel}` : studio.section}>
-        {tab === "sand" && access.account ? <BusinessSandBatch key={access.account.id} accountId={access.account.id} /> : tab === "workflows" ? <BusinessWorkflows models={models} /> : tab === "assets" ? <BusinessAssets onDeleted={removeDeletedAsset} wanReferences={(selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan" || selected?.dedicatedVideo?.family === "magi2")} seedanceReferences={!!selected?.seedance} imageOnly={!selected?.seedance && !(selected?.dedicatedVideo?.maxReferenceVideos && selected.dedicatedVideo.supportsPersonalReferences) && !!selected?.supportsReferences} onSelect={selected?.supportsReferences ? selectManagedAsset : undefined} selectedIds={!selected?.seedance ? imageBusinessAssets.map(asset => asset.uploadId ?? asset.id) : [...providerAssets.map(asset => asset.id), ...imageBusinessAssets.map(asset => asset.uploadId ?? asset.id)]} /> : tab === "usage" ? <BusinessUsage /> : tab === "models" ? <BusinessModelCatalog models={models} unavailableModels={unavailableModels} upstreamTotal={upstreamTotal} loading={modelsLoading} onRefresh={() => void loadModels()} onChoose={chooseModel} /> : tab === "key" ? <><p className={styles.description}>{t.keyText}</p>{credential ? <div className={styles.keyCard}><div><strong>{credential.label}</strong><p>{t.configured} · {t.last4} •••• {credential.last4}</p><p>{dateLabel(credential.updatedAt)}</p></div><button className={styles.small} type="button" onClick={() => setDeleteOpen(true)} disabled={keySaving}>{t.deleteKey}</button></div> : <p className={styles.note}>{t.notConfigured}</p>}
-          {!access.encryptionReady ? <p className={styles.warning}>{t.encryptionUnavailable}</p> : null}<form className={styles.form} onSubmit={saveKey} autoComplete="off"><label className={styles.field}>{t.keyLabel}<input value={keyLabel} onChange={e => setKeyLabel(e.target.value)} maxLength={64} required autoComplete="off" /></label><label className={styles.field}>{t.apiKey}<input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} required placeholder={t.keyPlaceholder} maxLength={203} autoComplete="new-password" spellCheck={false} autoCapitalize="none" aria-describedby="business-key-privacy" /></label><p id="business-key-privacy" className={styles.note}>{t.writeOnly}</p><div><button type="submit" className={styles.button} disabled={keySaving || !access.encryptionReady || !apiKey.trim()}>{keySaving ? t.saving : credential ? t.replaceKey : t.saveKey}</button></div></form></> : tab === "create" ? <><div className={studio.preview} id="business-preview" tabIndex={-1} ref={workspacePreview}><BusinessStage composer movNotice={d.movNotice} copy={s} business={t} kind={kind} model={selected} key={previewJob?.id ?? kind} job={previewJob} recentJobs={visibleJobs} onSelect={job => setSelectedJobId(job.id)} onReuse={reusePrompt} onHistory={() => chooseTab("history")} onRefresh={() => void loadHistory(true)} refreshing={historyLoading} onJobUpdated={syncUpdatedJob} /></div>
+      <section id={`business-panel-${tab}`} aria-label={tab === "create" ? t.createTab : tab === "key" ? t.keyTab : tab === "workflows" ? workflowsCopy.nav : tab === "assets" ? operations.assets : tab === "usage" ? operations.usage : tab === "models" ? operations.models : t.historyTab} className={tab === "create" ? studio.createLayout : tab === "workflows" ? workflowStyles.workspacePanel : tab === "key" ? `${studio.section} ${studio.keyPanel}` : studio.section}>
+        {access.keyConfigured && access.account && <div className={studio.toolSlot} hidden={tab!=="create"}>
+          <BusinessCreativeTools key={access.account.id} models={models} kind={kind} selected={selected}
+            adult={access.adultVerified} onVerified={refreshAccess} switchKind={chooseKind} openLibrary={()=>chooseTab("assets")} deleted={removeDeletedAsset}
+            prompt={prompt} limit={promptLimit} change={setPrompt} jobs={jobs} text={kind==="text" ? previewJob?.text : undefined}
+            blocked={submitting || modelsLoading || navigationPending || uncertain} reviewing={!!confirmation}
+            onReview={request=>{setError("");setNotice("");setPreviewedRequest(null);setConfirmation(request);}}/>
+        </div>}
+        {tab === "workflows" ? <BusinessWorkflows models={models} /> : tab === "assets" ? <BusinessAssets onDeleted={removeDeletedAsset} wanReferences={(selected?.dedicatedVideo?.family === "wan3.0" || selected?.dedicatedVideo?.family === "happywan" || selected?.dedicatedVideo?.family === "magi2")} seedanceReferences={!!selected?.seedance} imageOnly={!selected?.seedance && !(selected?.dedicatedVideo?.maxReferenceVideos && selected.dedicatedVideo.supportsPersonalReferences) && !!selected?.supportsReferences} onSelect={selected?.supportsReferences ? selectManagedAsset : undefined} selectedIds={!selected?.seedance ? imageBusinessAssets.map(asset => asset.uploadId ?? asset.id) : [...providerAssets.map(asset => asset.id), ...imageBusinessAssets.map(asset => asset.uploadId ?? asset.id)]} /> : tab === "usage" ? <BusinessUsage /> : tab === "models" ? <BusinessModelCatalog models={models} unavailableModels={unavailableModels} upstreamTotal={upstreamTotal} loading={modelsLoading} onRefresh={() => void loadModels()} onChoose={chooseModel} /> : tab === "key" ? <><p className={styles.description}>{t.keyText}</p>{credential ? <div className={styles.keyCard}><div><strong>{credential.label}</strong><p>{t.configured} · {t.last4} •••• {credential.last4}</p><p>{dateLabel(credential.updatedAt)}</p></div><button className={styles.small} type="button" onClick={() => setDeleteOpen(true)} disabled={keySaving}>{t.deleteKey}</button></div> : <p className={styles.note}>{t.notConfigured}</p>}
+          {!access.encryptionReady ? <p className={styles.warning}>{t.encryptionUnavailable}</p> : null}<form className={styles.form} onSubmit={saveKey} autoComplete="off"><label className={styles.field}>{t.keyLabel}<input value={keyLabel} onChange={e => setKeyLabel(e.target.value)} maxLength={64} required autoComplete="off" /></label><label className={styles.field}>{t.apiKey}<input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} required placeholder={t.keyPlaceholder} maxLength={203} autoComplete="new-password" spellCheck={false} autoCapitalize="none" aria-describedby="business-key-privacy" /></label><p id="business-key-privacy" className={styles.note}>{t.writeOnly}</p><div><button type="submit" className={styles.button} disabled={keySaving || !access.encryptionReady || !apiKey.trim()}>{keySaving ? t.saving : credential ? t.replaceKey : t.saveKey}</button></div></form></> : tab === "create" ? <><div className={studio.preview} id="business-preview" tabIndex={-1} ref={workspacePreview}>
+          <button type="button" className={studio.backToEditor} onClick={()=>workspaceScroll.current?.scrollTo({top:0})}>↑ {t.createTab}</button>
+          <BusinessStage composer movNotice={d.movNotice} copy={s} business={t} kind={kind} model={selected} key={previewJob?.id ?? kind} job={previewJob} onReuse={reusePrompt} onHistory={() => chooseTab("history")} onRefresh={() => void loadHistory(true)} refreshing={historyLoading} onJobUpdated={syncUpdatedJob} />
+          {visibleJobs.length>0 && <BusinessReel key={kind} jobs={visibleJobs} current={previewJob?.id} business={t} history={s.viewHistory} onHistory={()=>chooseTab("history")} onSelect={id=>{setSelectedJobId(id);focusPreview();}}/>}
+        </div>
         <div className={studio.editor}>
           {!access.keyConfigured ? <div className={styles.empty}><h2>{t.keyTab}</h2><p>{t.keyNeeded}</p><button className={styles.button} type="button" onClick={() => chooseTab("key")}>{t.keyTab}</button></div> : <form className={studio.editorForm} onSubmit={requestConfirmation}>
             {selected?.supportsReferences && <div className={studio.references}>
@@ -991,6 +1009,10 @@ export default function BusinessWorkspace() {
         {confirmation.kind === "image" ? <><dt>{operations.imageCount}</dt><dd>{confirmation.parameters.n ?? 1} · {confirmation.parameters.size}{confirmation.parameters.quality ? ` · ${confirmation.parameters.quality}` : ""}</dd></> : null}
         {confirmation.kind === "video" ? <><dt>{t.duration}</dt><dd>{confirmation.parameters.seconds === -1 ? d.automatic : `${confirmation.parameters.seconds}s`} · {confirmation.parameters.resolution} · {confirmation.parameters.aspect_ratio ?? (models.find(model => model.id === confirmation.parameters.model)?.dedicatedVideo?.aspectRatioFromSource ? dedicatedCopy.sourceAspect : "")}{confirmation.parameters.output_format ? ` · ${confirmation.parameters.output_format.toUpperCase()}` : ""}</dd></> : null}
       </dl>
+      {confirmation.parameters.referenceGenerationIds?.map(id=>{
+        const src = jobs.find(job=>job.id===id)?.images?.[0]?.url;
+        return src && <Image key={id} src={src} alt={t.references} width={140} height={96} style={{objectFit:"contain"}} unoptimized/>;
+      })}
       <p className={styles.dialogPrompt}>{confirmation.editor?.prompt ?? confirmation.parameters.prompt}</p>
       {confirmation.parameters.prompt_extend && models.some(model => model.id === confirmation.parameters.model && (model.zImage?.promptExtendSurcharged || model.dedicatedVideo?.promptExtendSurcharged)) ? <p className={styles.warning}>{operations.promptRewriteSurcharge}</p> : null}
       {confirmation.parameters.model === "minimax-h3" || confirmation.parameters.model === "minimax-h3-max" ? <p className={styles.warning}>{confirmation.parameters.model === "minimax-h3" ? t.minimaxH3References : t.minimaxH3MaxReferences}</p> : null}

@@ -35,6 +35,25 @@ export function ResultCard({ job, business, onClick, selected, compact = false }
   </button>;
 }
 
+export function BusinessReel({jobs,current,business,history,onHistory,onSelect}:{
+  jobs: BusinessGeneration[]; current?: string; business: BusinessCopy; history:string; onHistory:()=>void; onSelect:(id:string)=>void
+}) {
+  const c = businessResultsCopy(useLocale());
+  const [filter,setFilter] = useState("all");
+  const results = jobs.filter(j=>filter==="all" || j.status===filter || (filter==="processing" && j.status==="submitting"));
+  return <section className={styles.recent} aria-label={c.recent}>
+    <div className={styles.recentHeader}>
+      <select aria-label={c.status} className={styles.button} value={filter} onChange={e=>setFilter(e.target.value)}>
+        <option value="all">{c.recent} · {jobs.length}</option>
+        {(["processing","completed","failed","unknown"] as const).map(s=><option key={s} value={s}>{business[s]}</option>)}
+      </select>
+      <button type="button" className={styles.button} onClick={onHistory}>{history} ↗</button>
+    </div>
+    {results.length ? <div className={styles.rail} key={filter}>{results.map(item=><ResultCard key={item.id} job={item} business={business}
+      onClick={()=>onSelect(item.id)} selected={item.id===current} compact/>)}</div> : <p>{c.noMatch}</p>}
+  </section>;
+}
+
 export default function BusinessStage({ copy, business, kind, model, job, onHistory, onRefresh, refreshing, movNotice, onJobUpdated, onReuse, recentJobs = [], onSelect, inDialog = false, composer = false }: {
   copy: ReturnType<typeof businessStudioCopy>; business: BusinessCopy; kind: BusinessKind;
   model?: BusinessModel; job?: BusinessGeneration; onHistory: () => void; onRefresh: () => void; refreshing: boolean;
