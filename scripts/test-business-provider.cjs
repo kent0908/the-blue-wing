@@ -39,7 +39,8 @@ async function check(name, fn) { await fn(); count++; console.log('PASS', name);
       else await api.createVideo(payload, own);
       assert.equal(calls, 1, model.id);
     }
-    assert.equal(models.length, 131);
+    assert.equal(models.length, 128); // Three HappyHorse variants were delisted.
+    assert(!models.some(model=>/happyhorse/i.test(model.id)));
   });
   const invocations = [
     () => api.createImage({model:'SIRAYA-Dola-Seedream-5.0-pro',prompt:'A paper city'}, own),

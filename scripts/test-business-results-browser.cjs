@@ -54,12 +54,13 @@ async function assertImageFits(img, [width, height]) {
       const mentionCopy = load(path.join(repo, 'lib/i18n/businessMentions.ts')).businessMentionsCopy(locale,true);
       const context = await browser.newContext({ viewport: { width: 1600, height: 1100 }, permissions: ['clipboard-read', 'clipboard-write'] });
       await context.addCookies([{ name: 'bw_lang', value: locale, url: base }]);
+      await context.addInitScript(()=>{let text="";Object.defineProperty(navigator,"clipboard",{value:{writeText:async value=>{text=value;},readText:async()=>text}});});
       const page = await context.newPage(); page.setDefaultNavigationTimeout(120000); const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       let posts = 0, polls = 0, exactReads = 0, showSecond = false, releaseAcceptance, signalAcceptance;
       let quotes = 0;
       const originalId = '00000000-0000-4000-8000-000000000021', pendingId = '00000000-0000-4000-8000-000000000022';
-      const providerId = 'asset-qa-neutral';
+      const providerId = 'aaaaaaaa-1111-4111-8111-111111111111';
       const videoAsset = {id:'asset-qa-video',name:'motion.mp4',type:'video',status:'active'};
       let uploads = [
         {id:originalId,name:'fixture-portrait.png',type:'image',status:'active',storageReady:true},
@@ -148,13 +149,15 @@ async function assertImageFits(img, [width, height]) {
         if (p === '/api/auth/me') return json({user:{id:7,name:'Test user',role:'user',credits:10}});
         return json({});
       });
+      const stage=page.getByRole('region',{name:c.results,exact:true}),dialog=page.getByRole('dialog');
+      if (!process.env.SEEDANCE_ONLY) {
       await page.goto(`${base}/business?kind=image&model=gpt-image-2`);
       const textarea=page.locator('textarea').first(); await textarea.waitFor({timeout:120000});
-      const stage=page.getByRole('region',{name:c.results,exact:true});
+
       await stage.getByRole('button',{name:`${c.result} 2`,exact:true}).click();
       assert.equal(await stage.getByRole('button',{name:`${c.result} 2`,exact:true}).getAttribute('aria-pressed'),'true');
       await stage.getByRole('button',{name:c.expand,exact:true}).last().click();
-      const dialog=page.getByRole('dialog'); await dialog.waitFor();
+      await dialog.waitFor();
       for (const viewport of [{width:1600,height:1100},{width:320,height:680},{width:844,height:390}]) {
         await page.setViewportSize(viewport);
         for (const [index, [url,width,height]] of formats.entries()) {
@@ -213,7 +216,7 @@ async function assertImageFits(img, [width, height]) {
       await dialog.getByRole('button',{name:c.reuse}).click();
       await page.waitForURL(url=>!url.searchParams.has('tab'));
       assert.equal(await textarea.inputValue(),'Campaign 3'); assert.equal(posts,1);
-      await stage.getByRole('button',{name:new RegExp(s.viewHistory)}).click(); await page.waitForURL('**tab=history');
+      await page.getByRole('region',{name:c.recent,exact:true}).getByRole('button',{name:new RegExp(s.viewHistory)}).click(); await page.waitForURL('**tab=history');
       await page.getByRole('combobox',{name:new RegExp(c.type)}).selectOption('video'); assert.equal(await cards.count(),1);
       await cards.first().click(); await dialog.waitFor(); assert.equal(await dialog.locator('video').count(),1);
       await page.keyboard.press('Escape');
@@ -242,7 +245,11 @@ async function assertImageFits(img, [width, height]) {
       await textarea.fill('A distinct draft after failure');
       assert.equal(await submit.isEnabled(),true);
 
+      }
       linkedUploadVisible = true;
+      jobs.unshift(fixture("9","video","failed",{errorCode:"seedance_real_person",problemReferences:[
+        {type:"image",position:2,key:"provider:"+providerId},{type:"image",position:3,key:"business:"+originalId}
+      ]}));
       await page.goto(`${base}/business?kind=video&model=SIRAYA-Seedance-2.5`);
       const controls = page.getByRole('region', { name: 'Seedance 2.5', exact: true });
       await controls.locator('summary').filter({hasText:seedanceCopy.references}).first().click();
@@ -263,6 +270,18 @@ async function assertImageFits(img, [width, height]) {
       assert.equal(await selectButton.getAttribute('aria-pressed'),'false');
       await selectButton.click();
       assert.equal(await photoRow.locator('button[aria-pressed]').getAttribute('aria-pressed'),'true');
+      for(const width of [390,1440,320]) {
+        await page.setViewportSize({width,height:width>500?920:740});
+        await stage.getByText(t.seedancePerson,{exact:true}).first().waitFor();
+        const issues=stage.locator('[class*="problemRefs"]');
+        assert.equal(await issues.locator("img").count(),2);
+        await issues.locator("img").first().evaluate(img=>img.decode());
+        assert(await issues.evaluate(node=>node.getBoundingClientRect().right<=innerWidth+1));
+        assert.equal(await page.locator('button[aria-invalid="true"]').count(),1);
+        assert(await controls.getByText(t.problemReference,{exact:false}).count()>0);
+      }
+      await page.setViewportSize({width:390,height:844});
+      console.log("PASS "+locale+" Seedance flagged thumbnails 320/390/1440");
       const selected = controls.locator('ol').filter({hasText:imageName});
       const selectedThumbnail = selected.getByRole('button',{name:assetCopy.viewImage.replace('{name}',imageName),exact:true});
       await selectedThumbnail.click();
@@ -291,7 +310,7 @@ async function assertImageFits(img, [width, height]) {
       await page.keyboard.press('Escape');
       await dialog.waitFor({state:'detached'});
       assert.equal(await videoSelect.getAttribute('aria-pressed'),'false');
-      assert.equal(posts,2,'Reference previews must not send a generation');
+      assert.equal(posts,process.env.SEEDANCE_ONLY?0:2,'Reference previews must not send a generation');
 
       linkedUploadVisible = false;
       await page.goto(`${base}/business?tab=assets`);
@@ -308,6 +327,11 @@ async function assertImageFits(img, [width, height]) {
       assert.deepEqual(deletions,[pendingId]);
       for (const [label,name,id] of [[assetCopy.deleteProvider,'registered-portrait.png',providerId],[assetCopy.deleteOriginal,'fixture-portrait.png',originalId]]) {
         const card=page.locator('article').filter({hasText:name});
+        if(id===providerId) {
+          await card.getByText('SIRAYA · UUID',{exact:true}).click();
+          await card.getByRole('button',{name:t.copyAssetId,exact:true}).click();
+          assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),providerId);
+        }
         await card.getByRole('button',{name:label,exact:true}).click();
         await dialog.getByText(name,{exact:true}).waitFor();
         await dialog.getByRole('button',{name:assetCopy.confirmDelete,exact:true}).click();
@@ -315,7 +339,7 @@ async function assertImageFits(img, [width, height]) {
         assert.equal(deletions.at(-1),id);
       }
       assert.deepEqual(errors,[]);
-      console.log(`PASS ${locale}: uncropped media, gallery, async recovery, Seedance asset previews and selection, and mobile asset deletion`);
+      if(process.env.SEEDANCE_ONLY) console.log('PASS '+locale+' UUID copy and mobile selection');else console.log(`PASS ${locale}: uncropped media, gallery, async recovery, Seedance asset previews and selection, and mobile asset deletion`);
       await context.close();
     }
   } finally { await browser.close(); }

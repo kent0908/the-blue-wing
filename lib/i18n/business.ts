@@ -9,6 +9,16 @@ const zh = {
   providerQuota: "SIRAYA 回報額度不足或已達請求頻率上限。",
   providerRejected: "SIRAYA 拒絕這次請求，詳細原因未能確認。請帶請求編號聯絡客服。",
   providerFailed: "SIRAYA 回報生成失敗，詳細原因未能確認。",
+  seedancePerson: "SIRAYA 判定參考素材可能含真人。請確認素材使用權與登錄審核狀態，或更換素材。",
+  seedancePending: "SIRAYA 正在審核素材，尚未送出生成。請稍後確認狀態。",
+  seedanceFailed: "SIRAYA 素材登錄未通過，請檢查或更換素材。尚未送出生成。",
+  seedanceUnknown: "無法確認登錄結果。請先到 SIRAYA 資產庫查詢，避免重複上傳。",
+  problemReference: "檢查素材",
+  autoRegister: "送出前自動登錄至 SIRAYA 資產庫，全部通過審核才開始生成。",
+  registerBusy: "正在核對與登錄 SIRAYA 素材…",
+  legacyId: "舊 ID 仍可使用。若要取得 UUID，請重新上傳原檔，待審核通過後選用新素材。",
+  copyAssetId: "複製 ID",
+  assetIdCopied: "已複製",
   providerInvalidInput: "SIRAYA 回報輸入或參數無效。請核對所選模式、解析度、秒數和素材規格。",
   providerModeMismatch: "SIRAYA 判定的影片任務類型與所選模式不符。請核對提示詞和參照素材是否符合所選模式。",
   providerModelNotFound: "SIRAYA 找不到這個模型。請更新模型清單，再選用目前可用的模型。",
@@ -34,6 +44,16 @@ const en: BusinessCopy = {
   providerQuota: "SIRAYA reported insufficient balance or a request rate limit.",
   providerRejected: "SIRAYA rejected this request. The exact cause is unconfirmed. Share the request ID with support.",
   providerFailed: "SIRAYA reported a generation failure without a confirmed cause.",
+  seedancePerson: "SIRAYA detected a possible real person in the reference. Check usage rights and approval, or replace it.",
+  seedancePending: "SIRAYA is reviewing this asset. Generation has not started. Check again later.",
+  seedanceFailed: "SIRAYA registration failed. Check or replace the reference. Generation has not started.",
+  seedanceUnknown: "Registration is unconfirmed. Check SIRAYA assets before uploading again.",
+  problemReference: "Check reference",
+  autoRegister: "References are registered in SIRAYA before submission. Generation starts only after all are approved.",
+  registerBusy: "Checking and registering SIRAYA assets…",
+  legacyId: "Legacy IDs still work. For a UUID, upload the original again and select the new asset after approval.",
+  copyAssetId: "Copy ID",
+  assetIdCopied: "Copied",
   providerInvalidInput: "SIRAYA reported invalid input or settings. Check the mode, resolution, duration, and reference requirements.",
   providerModeMismatch: "The video task type identified by SIRAYA differs from the selected mode. Check that your prompt and references match the mode.",
   providerModelNotFound: "SIRAYA could not find this model. Refresh the model list and choose an available model.",
@@ -58,6 +78,16 @@ const ja: BusinessCopy = {
   providerQuota: "SIRAYA から残高不足またはリクエスト頻度の上限が報告されました。",
   providerRejected: "SIRAYA がリクエストを拒否しました。詳しい原因は確認できていません。リクエスト ID を添えてサポートにお問い合わせください。",
   providerFailed: "SIRAYA から生成失敗の通知がありましたが、原因は確認できていません。",
+  seedancePerson: "SIRAYA は参照素材に実在の人物が写っている可能性を検出しました。使用権と審査状況を確認するか、素材を変更してください。",
+  seedancePending: "SIRAYA の素材審査中です。生成はまだ開始されていません。後ほどご確認ください。",
+  seedanceFailed: "SIRAYA の素材登録に失敗しました。素材を確認または変更してください。生成は未送信です。",
+  seedanceUnknown: "登録結果が不明です。再アップロードの前に SIRAYA の素材一覧をご確認ください。",
+  problemReference: "要確認の素材",
+  autoRegister: "送信前に SIRAYA に自動登録し、全素材の承認後に生成を開始します。",
+  registerBusy: "SIRAYA の素材を確認・登録中…",
+  legacyId: "旧 ID も使用できます。UUID が必要な場合は原本を再アップロードし、承認後に新しい素材を選択してください。",
+  copyAssetId: "ID をコピー",
+  assetIdCopied: "コピーしました",
   providerInvalidInput: "入力または設定が無効と SIRAYA から報告されました。モード、解像度、秒数、参照素材の要件を確認してください。",
   providerModeMismatch: "SIRAYA が判定した映像タスクの種類が、選択したモードと一致しません。プロンプトと参照素材を確認してください。",
   providerModelNotFound: "SIRAYA でこのモデルが見つかりませんでした。一覧を更新して利用可能なモデルを選んでください。",
@@ -77,7 +107,9 @@ const ja: BusinessCopy = {
 const COPY: Record<Locale, BusinessCopy> = { "zh-Hant": zh, "zh-Hans": simplifyChinese(zh), en, ja };
 export function businessCopy(locale: Locale): BusinessCopy { return COPY[locale]; }
 export function businessError(copy: BusinessCopy, code?: string): string {
-  if (code === "business_asset_unavailable") return copy.assetServiceUnavailable;
+  if (code && /^business_asset_(?:unavailable|feature_inactive|permission_denied|key_rejected|provider_auth)$/.test(code)) return copy.assetServiceUnavailable;
+  if (code === "business_asset_provider_invalid" || code === "business_asset_upload_rejected") return copy.seedanceFailed;
+  if (code === "business_asset_upload_uncertain") return copy.seedanceUnknown;
   if (code && /adult|age_required|age_unverified/.test(code)) return copy.ageRequired;
   if (code === "credential_validation_failed") return copy.keyValidationFailed;
   if (code === "credential_changed") return copy.keyChanged;
@@ -93,6 +125,10 @@ export function businessError(copy: BusinessCopy, code?: string): string {
   if (code === "provider_quota") return copy.providerQuota;
   if (code === "provider_rejected") return copy.providerRejected;
   if (code === "provider_failed") return copy.providerFailed;
+  if (code === "seedance_real_person") return copy.seedancePerson;
+  if (code === "seedance_registration_pending") return copy.seedancePending;
+  if (code === "seedance_registration_failed") return copy.seedanceFailed;
+  if (code === "seedance_registration_unknown") return copy.seedanceUnknown;
   if (code === "provider_invalid_input") return copy.providerInvalidInput;
   if (code === "provider_mode_mismatch") return copy.providerModeMismatch;
   if (code === "provider_model_not_found") return copy.providerModelNotFound;

@@ -56,6 +56,9 @@ const MESSAGES: Record<string, readonly [string, string, string]> = {
   credential_changed: ["金鑰已更新，這次尚未送出生成。請重新整理並確認使用的新金鑰。", "The key changed before generation was submitted. Refresh and confirm the new key.", "生成の送信前にキーが更新されました。再読み込みし、新しいキーを確認してください。"],
   credential_validation_failed: ["無法使用這組金鑰讀取模型清單，請確認金鑰權限後重試。", "The model list could not be read with this key. Check its permissions and try again.", "このキーでモデル一覧を取得できません。権限を確認して再試行してください。"],
   invalid_parameters: ["生成參數不受支援或格式不正確，請檢查設定。", "The generation parameters are unsupported or invalid. Check the settings.", "生成パラメータが未対応または不正です。設定を確認してください。"],
+  seedance_registration_pending: ["SIRAYA 素材審核中，尚未送出生成。","SIRAYA is reviewing the reference. Generation has not started.","素材を審査中です。生成は未送信です。"],
+  seedance_registration_failed: ["SIRAYA 素材登錄失敗，請檢查或更換素材。","SIRAYA registration failed. Check or replace the reference.","SIRAYA の素材登録に失敗しました。素材をご確認ください。"],
+  seedance_registration_unknown: ["請至 SIRAYA 確認登錄結果，避免重複上傳。","Check SIRAYA assets before uploading again.","再アップロード前に SIRAYA の素材一覧をご確認ください。"],
   invalid_reference: ["參考素材的權限、狀態、數量或格式不符，請依目前模型與模式的規格調整；SIRAYA 素材須已啟用。", "Reference access, status, count or format is invalid. Follow the selected model and mode limits; SIRAYA assets must be active.", "参考素材の権限・状態・数・形式を確認し、選択したモデルとモードの制限に合わせてください。SIRAYA 素材は有効な状態が必要です。"],
   business_asset_unavailable: ["目前金鑰無法讀取 SIRAYA 素材；請確認使用已開通 Asset API 的 Root Account Key。", "This key cannot access SIRAYA assets. Use a Root Account key with the Asset API enabled.", "このキーで SIRAYA 素材にアクセスできません。Asset API を有効にした Root Account キーを使用してください。"],
   too_many_concurrent: ["最多可同時處理 4 個任務；結果尚未確定的任務會保留待查，請先重新讀取進度。", "Up to 4 jobs may run at once. Jobs with an uncertain outcome remain reserved; refresh their status first.", "同時処理は最大 4 件です。結果が不明なジョブは予約を保持します。先に進行状況を再取得してください。"],
@@ -96,7 +99,8 @@ export function businessErrorResponse(req: NextRequest, error: unknown): NextRes
   const locale = localeFromRequest(req);
   const text = MESSAGES[code] ?? MESSAGES.unavailable;
   const message = locale === "zh-Hans" ? simplifyChinese(text[0]) : text[locale === "en" ? 1 : locale === "ja" ? 2 : 0];
-  return businessJson({ error: { code, message } }, known ? error.status : 503);
+  const index = known ? error.referenceIndex : undefined;
+  return businessJson({ error: { code, message, ...(index && Number.isInteger(index) && index > 0 && index <= 50 ? { referenceIndex: index } : {}) } }, known ? error.status : 503);
 }
 
 /** Cookie-authenticated writes are deliberately unavailable to cross-origin callers. */

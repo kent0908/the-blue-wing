@@ -108,6 +108,7 @@ export async function deleteRegisteredBusinessAsset(userId: number | string, acc
   const owner = safeUserId(userId);
   const credential = await currentCredential(owner, accountId);
   await deleteBusinessProviderAsset(id, credential);
+  await sql.query("delete from business_seedance_registrations where user_id=$1 and account_id=$2 and credential_id=$3 and provider_asset_id=$4", [owner, accountId, credential.id, id]);
   // The private Blob remains available under its original upload ID.
   await sql.query(`update business_asset_uploads set provider_asset_id=null,
     status=case when blob_etag is null then 'failed' else 'active' end, error_code=null, updated_at=now()
@@ -269,15 +270,18 @@ async function verifyStoredUpload(row: UploadRow, constraints?: BusinessImageSou
 }
 
 /** A completed Blob upload is verified before any provider registration POST. */
-export async function completeBusinessUpload(userId: number | string, accountId: string, id: string, originalOnly = false) {
+export async function completeBusinessUpload(userId: number | string, accountId: string, id: string, originalOnly = false, registerMedia = false) {
   userId = safeUserId(userId);
   const row = await ownedUpload(userId, accountId, id);
   const credential = await currentCredential(userId, accountId);
   if (row.credential_id !== credential.id) fail("credential_changed", 409);
-  if (row.status !== "created") return { upload: publicBusinessUpload(row) };
+  if (registerMedia) {
+    if (originalOnly || row.media_type === "image" || !row.blob_etag) fail("invalid_reference");
+    if (row.provider_asset_id || row.status !== "active") return {upload:publicBusinessUpload(row)};
+  } else if (row.status !== "created") return { upload: publicBusinessUpload(row) };
   if (originalOnly && row.content_type === "image/gif") fail();
   const wanMedia = originalOnly && row.media_type !== "image";
-  if (new Date(row.expires_at).getTime() <= Date.now()) fail("business_asset_upload_expired", 409);
+  if (!registerMedia && new Date(row.expires_at).getTime() <= Date.now()) fail("business_asset_upload_expired", 409);
   let etag: string;
   const captured: { file?: Blob } = {};
   try { etag = await verifyStoredUpload(row, undefined, wanMedia ? {} : undefined, originalOnly ? undefined : captured); } catch (error) {
@@ -291,11 +295,14 @@ export async function completeBusinessUpload(userId: number | string, accountId:
         where a.id=t.account_id and a.user_id=t.user_id and a.status='approved' and c.id=t.credential_id and c.is_active and c.revoked_at is null) returning t.*`, [id,userId,accountId,etag]);
     return { upload: publicBusinessUpload(saved.rows[0] ?? await ownedUpload(userId, accountId, id)) };
   }
+  if (registerMedia && row.blob_etag !== etag) fail("invalid_reference");
   if (!captured.file) fail("business_asset_upload_missing", 404);
   const claimed = await sql.query<UploadRow>(`update business_asset_uploads t set status='registering',blob_etag=$4,updated_at=now()
-    where t.id=$1 and t.user_id=$2 and t.account_id=$3 and t.status='created' and t.expires_at>now()
+    where t.id=$1 and t.user_id=$2 and t.account_id=$3 and t.provider_asset_id is null
+      and (not $5::boolean and t.status='created' and t.expires_at>now()
+        or $5::boolean and t.status='active' and t.media_type in ('video','audio') and t.blob_etag=$4)
     and exists(select 1 from business_accounts a join business_credentials c on c.account_id=a.id and c.user_id=a.user_id
-      where a.id=t.account_id and a.user_id=t.user_id and a.status='approved' and c.id=t.credential_id and c.is_active and c.revoked_at is null) returning t.*`, [id,userId,accountId,etag]);
+      where a.id=t.account_id and a.user_id=t.user_id and a.status='approved' and c.id=t.credential_id and c.is_active and c.revoked_at is null) returning t.*`, [id,userId,accountId,etag,registerMedia]);
   if (!claimed.rows[0]) return { upload: publicBusinessUpload(await ownedUpload(userId,accountId,id)) };
   try {
     const asset = await registerBusinessProviderFile({ file: captured.file, name: row.filename, type: row.media_type }, { apiKey: credential.apiKey });
@@ -347,8 +354,11 @@ export async function resolveBusinessUploadSources(userId: number | string, acco
   if (rows.some(row => row.provider_asset_id && registeredIds.includes(row.provider_asset_id))) fail("duplicate_seedance_reference");
   // Sequential reads keep memory to one image and verify the immutable source
   // bytes/ETag before the caller reserves any billable image generation.
-  try{for(const id of uploadIds){const row=map.get(id)!;if(await verifyStoredUpload(row,constraints)!==row.blob_etag)fail("invalid_reference");}}
-  catch{fail("invalid_reference");}
+  for (const [index,id] of uploadIds.entries()) {
+    const row=map.get(id)!;
+    try { if(await verifyStoredUpload(row,constraints)!==row.blob_etag)fail("invalid_reference"); }
+    catch { const error=new BusinessError("invalid_reference"); error.referenceIndex=index+1; throw error; }
+  }
   // Canvas nodes persist upload IDs only. Resolve their linked provider assets under the current key.
   const providerUrls = new Map<string,string>();
   if(seedanceKey){

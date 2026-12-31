@@ -126,6 +126,15 @@ export default function BusinessStage({ copy, business, kind, model, job, onHist
       <h3>{job ? business[job.status] : copy.previewEmpty}</h3>
       {failure ? <div className={styles.failure}>
         <div className={styles.failureReason}><strong>{c.failureReason}</strong><p>{failureReason}</p>
+          {!!failure.problemReferences?.length && <div className={styles.problemRefs}>
+            {failure.problemReferences.map(({key,type,position})=>{
+              const [source,id] = key.split(":");
+              const src = type!=="image" ? null : source==="local" ? "/api/assets/"+id+"/raw"
+                : source==="provider" ? "/api/business/provider-assets/"+encodeURIComponent(id)+"/preview"
+                : source==="business" ? "/api/business/provider-assets/uploads/"+encodeURIComponent(id)+"/preview" : null;
+              return <span key={key}>{src && <Image unoptimized width={64} height={64} src={src} alt="" />}⚠ {business.problemReference} #{position}</span>;
+            })}
+          </div>}
           {failure.providerHttpStatus && <small>{c.submitHttp} · HTTP {failure.providerHttpStatus}</small>}
         </div>
         <dl className={styles.failureIds}>

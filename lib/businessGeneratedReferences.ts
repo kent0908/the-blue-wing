@@ -174,7 +174,7 @@ export async function resolveBusinessGeneratedImageSources(
   try { for (const id of ids) {
     const { mime, size, etag } = await verifiedImage(byId.get(id)!, constraints);
     verified.set(id, { mime, size, etag });
-  } } catch { invalid(); }
+  } } catch { const error=new BusinessError("invalid_reference"); error.referenceIndex=verified.size+1; throw error; }
   // Approval, ownership and the pinned ACTIVE key are checked again after potentially slow private I/O.
   const fresh = await sourceRows(ownerId, accountId, credentialId, ids), freshById = new Map(fresh.map(row => [row.id, row]));
   if (fresh.length !== ids.length || ids.some(id => !validRow(freshById.get(id), ownerId, accountId, credentialId, nsfw) || sourcePath(freshById.get(id)!) !== sourcePath(byId.get(id)!))) invalid();

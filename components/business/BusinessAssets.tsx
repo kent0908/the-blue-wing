@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import BusinessAssetPreview from "./BusinessAssetPreview";
 import BusinessDialog from "./BusinessDialog";
+import { businessCopy } from "@/lib/i18n/business";
 import { useLocale } from "@/lib/i18n/client";
 import { businessAssetsCopy, businessAssetsError } from "@/lib/i18n/businessAssets";
 import type { BusinessProviderAsset } from "./types";
@@ -46,6 +47,8 @@ const typedFile=(file:File)=>{
 
 export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canSelect,compact=false,imageOnly=false,wanReferences=false,seedanceReferences=false,onChanged,onDeleted,onUploading}:Props){
   const t=businessAssetsCopy(useLocale());
+  const copy=businessCopy(useLocale());
+  const [copied,setCopied]=useState("");
   const originalOnly = imageOnly || wanReferences;
   const originalParameters = wanReferences ? { wanOriginal: true } : imageOnly ? { originalOnly: true } : {};
   const [config,setConfig]=useState<UploadConfig|null>(null);
@@ -199,6 +202,34 @@ export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canS
     catch(error){setError(error instanceof Error?error.message:"business_asset_upload_uncertain");}
     finally{setRefreshingId("");}
   }
+  async function registerMedia(asset:BusinessAssetRecord){
+    if(uploadLock.current||!asset.uploadId||!onSelect)return;
+    uploadLock.current=true;setUploading(true);onUploading?.(true);setStage("registering");
+    setFileName(asset.name);setError("");setNotice("");
+    try{
+      const {upload}=await apiUpload({action:"registerMedia",uploadId:asset.uploadId});
+      if(!alive.current)return;
+      rememberUpload(upload);
+      if(!upload.asset)throw new Error(upload.errorCode||"business_asset_upload_uncertain");
+      let registered=upload.asset;
+      for(let n=0;registered.status==="processing"&&n<6;n++){
+        await new Promise(resolve=>setTimeout(resolve,1200));
+        if(!alive.current)return;
+        const res=await fetch("/api/business/provider-assets/"+encodeURIComponent(registered.id),{cache:"no-store"});
+        const data=await res.json();
+        if(!res.ok||data.asset?.id!==registered.id)throw new Error("business_asset_unavailable");
+        registered=data.asset;
+      }
+      if(!alive.current)return;
+      rememberUpload({...upload,status:registered.status,asset:{...upload.asset,...registered}});
+      void loadCatalog(1,committed.current);
+      if(registered.status==="active"&&registered.type===asset.type)onSelect({...registered,uploadId:asset.uploadId,storageReady:true,providerReady:true});
+      else if(registered.status==="processing")setNotice(copy.seedancePending);
+      else setError("business_asset_upload_rejected");
+      onChanged?.();
+    }catch(error){if(alive.current)setError(error instanceof Error?error.message:"business_asset_upload_uncertain");}
+    finally{uploadLock.current=false;onUploading?.(false);if(alive.current){setUploading(false);setFileName("");}}
+  }
   async function refreshAsset(asset:BusinessAssetRecord){
     if(refreshingId)return;setRefreshingId(asset.id);setError("");
     try{
@@ -241,7 +272,9 @@ export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canS
     const original=uploads.find(item=>item.asset?.id===asset.id);
     return {...asset,providerReady:asset.status==="active",...(original?{uploadId:original.id,storageReady:original.storageReady}:{})};
   });
-  const uploadedMaterials:BusinessAssetRecord[]=uploads.filter(item=>item.storageReady&&(!item.asset||!known.has(item.asset.id))).map(item=>({
+  const uploadedMaterials:BusinessAssetRecord[]=uploads.filter(item=>item.storageReady&&(!item.asset||!known.has(item.asset.id))).map(item=>item.asset && !originalOnly && (item.asset.status==="active" || item.type!=="image") ? {
+    ...item.asset,id:item.asset.id,uploadId:item.id,storageReady:true,providerReady:item.asset.status==="active",
+  } : ({
     id:`upload:${item.id}`,name:item.name,type:item.type,status:item.status,uploadId:item.id,storageReady:true,providerReady:false,registeredAssetId:item.asset?.id,
   }));
   const material=(originalOnly ? [...uploadedMaterials,...providerMaterials] : [...providerMaterials,...uploadedMaterials])
@@ -287,17 +320,25 @@ export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canS
     {catalogError&&<p className={styles.error} role="alert">{businessAssetsError(t,catalogError)}{catalogError==="credential_required"&&<> <a href="/business?tab=key">{t.keyLink} ↗</a></>}</p>}
     {!material.length&&!loading&&!catalogError?<div className={styles.empty}><h3>{appliedQuery||status!=="all"||type!=="all"&&!imageOnly?t.noResults:t.empty}</h3></div>:<div className={styles.grid} aria-busy={loading}>{material.map(asset=>{
       const selected=selectedIds.includes(asset.id)||!!asset.uploadId&&selectedIds.includes(asset.uploadId);
-      const available=imageOnly||wanReferences?!!asset.uploadId&&!!asset.storageReady:!!asset.providerReady||seedanceReferences&&asset.type==="image"&&!!asset.storageReady;
-      const disabled=!selected&&(!available||canSelect?.(asset)===false);
+      const assetId=asset.id.startsWith("upload:")?asset.registeredAssetId:asset.id;
+      const uuid=assetId&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(assetId);
+      const needsMedia=seedanceReferences&&asset.type!=="image"&&asset.storageReady&&!assetId&&asset.status==="active";
+      const available=needsMedia|| (imageOnly||wanReferences?!!asset.uploadId&&!!asset.storageReady:!!asset.providerReady||seedanceReferences&&asset.type==="image"&&!!asset.storageReady);
+      const disabled=!selected&&(uploading||!available||canSelect?.(asset)===false);
       const disabledReason=wanReferences&&!asset.uploadId?t.wanOriginalRequired:imageOnly&&!asset.uploadId?t.nativeRequired:!available?t.readyOnly:t.capacity;
       return <article className={styles.card} key={asset.id} data-selected={selected}>
         <BusinessAssetPreview asset={asset} copy={t}/>
-        <div className={styles.cardBody}><h3 title={asset.name}>{asset.name}</h3><p className={styles.assetStatus} data-status={asset.storageReady&&(imageOnly||wanReferences)?"active":asset.status}>{asset.storageReady&&(imageOnly||wanReferences)?t.privateReady:statusText(asset.status)}</p><small>{asset.uploadId?t.native:t.provider}</small>
-        {onSelect&&<button type="button" className={styles.selectButton} disabled={disabled} aria-pressed={selected} title={disabled?disabledReason:asset.name} onClick={()=>onSelect(asset)}>{selected?t.selected:imageOnly&&asset.storageReady?t.original:t.select}<span aria-hidden="true">{selected?"✓":"＋"}</span></button>}
+        <div className={styles.cardBody}><h3 title={asset.name}>{asset.name}</h3><p className={styles.assetStatus} data-status={asset.storageReady&&(imageOnly||wanReferences)?"active":asset.status}>{asset.storageReady&&(imageOnly||wanReferences)?t.privateReady:statusText(asset.status)}</p><small>{asset.providerReady&&!originalOnly?t.provider:asset.uploadId?t.native:t.provider}</small>
+        {assetId&&<details style={{fontSize:12,overflowWrap:"anywhere"}}><summary style={{cursor:"pointer"}}>SIRAYA · {uuid?"UUID":"Asset ID"}</summary>
+          <code style={{userSelect:"all"}}>{assetId}</code>
+          {asset.status==="active"&&<button type="button" className={styles.textButton} onClick={async()=>{try{await navigator.clipboard.writeText(assetId);setCopied(assetId);}catch{setCopied("");}}}>{copied===assetId?copy.assetIdCopied:copy.copyAssetId}</button>}
+          {!uuid&&<p>{copy.legacyId}</p>}
+        </details>}
+        {onSelect&&<button type="button" className={styles.selectButton} disabled={disabled} aria-pressed={selected} title={disabled?disabledReason:asset.name} onClick={()=>needsMedia?void registerMedia(asset):onSelect(asset)}>{selected?t.selected:imageOnly&&asset.storageReady?t.original:t.select}<span aria-hidden="true">{selected?"✓":"＋"}</span></button>}
         {!asset.id.startsWith("upload:")&&asset.status!=="active"&&<button type="button" className={styles.textButton} disabled={!!refreshingId||uploading} onClick={()=>void refreshAsset(asset)}>{refreshingId===asset.id?t.loading:t.refreshOne}</button>}
         {extraAction?.(asset)}
         {onSelect&&disabled&&<p className={styles.disabledReason}>{disabledReason}</p>}
-        {asset.storageReady&&!asset.providerReady&&!imageOnly&&!wanReferences&&<p className={styles.disabledReason}>{t.storageOnly}</p>}
+        {asset.storageReady&&!asset.providerReady&&!imageOnly&&!wanReferences&&<p className={styles.disabledReason}>{seedanceReferences?copy.autoRegister:t.storageOnly}</p>}
         <div className={`${styles.assetActions} ${styles.cardActions}`}>
           {asset.uploadId&&asset.status!=="processing"&&asset.status!=="registering"&&<button type="button" className={styles.deleteAsset} disabled={!canDelete} onClick={()=>askDelete({scope:"upload",id:asset.uploadId!,name:asset.name})}>{t.deleteOriginal}</button>}
           {!asset.id.startsWith("upload:")&&<button type="button" className={styles.deleteAsset} disabled={!canDelete} onClick={()=>askDelete({scope:"provider",id:asset.id,name:asset.name})}>{t.deleteProvider}</button>}

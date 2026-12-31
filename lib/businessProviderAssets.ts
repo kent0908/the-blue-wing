@@ -271,6 +271,7 @@ export async function resolveBusinessProviderAssets(references: BusinessProvider
         result[current] = { type: reference.type, url: `asset://${reference.id}`, role: `reference_${reference.type}` };
       } catch (error) {
         failed = true;
+        if (error instanceof BusinessError) error.referenceIndex = current+1;
         throw error;
       }
     }

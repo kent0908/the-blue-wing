@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
 import { seedanceReferenceLimits, type BusinessSeedanceCapability, type BusinessSeedanceMode, type SeedanceReferenceType } from "@/lib/businessSeedance";
+import { businessCopy } from "@/lib/i18n/business";
 import { useLocale } from "@/lib/i18n/client";
 import { businessAssetsCopy } from "@/lib/i18n/businessAssets";
 import { businessSeedanceCopy, seedanceReferenceMessage, type BusinessSeedanceCopy } from "@/lib/i18n/businessSeedance";
@@ -11,6 +12,7 @@ import type { BusinessAsset, BusinessProviderAsset } from "./types";
 import styles from "./BusinessSeedance.module.css";
 
 interface Props {
+  problemKeys?: Set<string>;
   capability: BusinessSeedanceCapability;
   mode: BusinessSeedanceMode;
   onMode: (mode: BusinessSeedanceMode) => void;
@@ -133,11 +135,11 @@ export default function BusinessSeedanceControls(props: Props) {
     {mode === "text-to-video" && <p className={styles.notice}>{t.textReferences}</p>}
 
     {!!chips.length && <div className={styles.selection} aria-label={t.selected}>
-      <p className={styles.quiet}>{t.selectionOrder}</p>
-      <ol className={styles.chips}>{chips.map((chip, index) => <li key={chip.key}>
+      <p className={styles.quiet}>{t.selectionOrder} {businessCopy(locale).autoRegister}</p>
+      <ol className={styles.chips}>{chips.map((chip, index) => <li key={chip.key} style={props.problemKeys?.has(chip.key)?{borderColor:"#ff8071",background:"#351f20"}:undefined}>
         <span className={styles.chipNumber}>{frameMode ? index ? t.lastFrame : t.firstFrame : String(index + 1).padStart(2, "0")}</span>
         <BusinessAssetPreview asset={chip.asset} copy={previewCopy} localImageSrc={chip.localImageSrc} compact />
-        <span className={styles.chipName} title={chip.asset.name}>{chip.asset.name}<small>{chip.source}</small></span>
+        <span className={styles.chipName} title={chip.asset.name}>{chip.asset.name}<small>{props.problemKeys?.has(chip.key)&&<strong style={{color:"#ffaaa0"}}>⚠ {businessCopy(locale).problemReference} · </strong>}{chip.source}</small></span>
         <button type="button" className={styles.removeChip} aria-label={`${t.remove} ${chip.asset.name}`} onClick={chip.remove}>×</button>
       </li>)}</ol>
     </div>}

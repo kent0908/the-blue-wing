@@ -65,7 +65,7 @@ function makeContext() {
     SUBMISSION_TIMEOUT: 60_000, RECEIPT_EXPIRY: 360_000,
     businessError: (_copy, code) => code || 'error', confirmation: null, jobs: [],
     apiKey: 'sk-this-is-a-disposable-fixture-key', keyLabel: 'Fixture',
-    setError: value => { context.error = value; }, setNotice: value => { context.notice = value; }, setSubmitting: noop, setTab: noop, setKeySaving: noop, setCredential: noop,
+    setError: value => { context.error = value; }, setNotice: value => { context.notice = value; }, setRegistrationIssue: value=>{ context.registrationIssue = value; }, confirmationReferences: [], setSubmitting: noop, setTab: noop, setKeySaving: noop, setCredential: noop,
     resetSelection:noop, setUnavailableModels:noop,setUpstreamTotal:noop, setApiKey: value => { context.apiKey = value; }, refreshAccess: async () => {}, loadModels: async () => { context.catalogReloads = (context.catalogReloads ?? 0) + 1; }, setModels: value => { context.models = value; },
     setConfirmation: value => { context.confirmation = value; },
     setUncertain: value => { context.uncertain = value; },
@@ -280,6 +280,19 @@ function reviewWan3(context) {
     assert.equal(c.unresolvedRequest.current,null,'A preflight asset outage releases the pending UI request UUID');
   }
 
+  {
+    const {context:c}=seedanceContext();
+    c.providerAssets=[{id:'asset-old',type:'image'},{id:'bcc04546-d9db-4afa-990c-b0902cb51bdf',type:'image'}];
+    c.referenceOrder=c.providerAssets.map(asset=>'provider:'+asset.id).reverse();
+    c.requestConfirmation(event);
+    const expected=c.confirmation.parameters.referenceOrder[1];
+    c.fetch=async()=>({ok:false,status:409,json:async()=>({error:{code:'seedance_registration_pending',referenceIndex:2}})});
+    await c.submitGeneration();
+    assert.equal(c.uncertain,false);
+    assert.equal(c.registrationIssue,expected);
+    assert.match(c.error,/#2/);
+    assert.equal(c.unresolvedRequest.current,null);
+  }
   for (const [modelId, count] of [['wan2.7-t2v',0],['wan2.7-i2v',1],['wan2.7-r2v',5],['happyhorse-1.1-t2v',0],['happyhorse-1.1-i2v',1],['happyhorse-1.1-r2v',9]]) {
     const result=dedicatedContext(modelId,count);const c=result.context;c.requestConfirmation(event);
     assert.ok(c.confirmation,`${modelId} opens the actual confirmation using native B uploads`);

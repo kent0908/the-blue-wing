@@ -1,3 +1,4 @@
+import { registeredSeedanceSources } from "./businessSeedanceRegistry";
 import { randomUUID } from "node:crypto";
 import { put } from "@vercel/blob";
 import { sql } from "./db";
@@ -37,7 +38,7 @@ export interface BusinessGenerationRow {
   billing_status: "pending" | "matched" | "unavailable"; billing_checked_at: string | null;
   provider_billing_outcome: string | null; provider_duration_ms: string | number | null;
 }
-interface BusinessOutput { images?: { url: string }[]; videoUrl?: string; text?: string }
+interface BusinessOutput { problemPositions?: number[]; images?: { url: string }[]; videoUrl?: string; text?: string }
 export interface BusinessModel {
   id: string; displayName: string; modality: BusinessKind; nsfw: boolean; supportsReferences: boolean;
   sizes?: string[]; resolutions?: string[]; minSeconds?: number; maxSeconds?: number;
@@ -77,7 +78,13 @@ export async function availableBusinessModels(userId: number, accountId: string)
 }
 
 export function publicBusinessGeneration(row: BusinessGenerationRow) {
-  return { id: row.id, clientRequestId: row.client_request_id, kind: row.kind, model: row.model, prompt: row.prompt,
+  const refs = row.output?.reuseInput?.references ?? [];
+  const problems = row.status === "failed" && Array.isArray(row.output?.problemPositions)
+    ? row.output.problemPositions.flatMap(position => {
+        const ref = refs[position - 1];
+        return Number.isInteger(position) && ref ? [{ position, key: ref.key, type: ref.type }] : [];
+      }) : [];
+  return { ...(problems.length ? { problemReferences: problems } : {}), id: row.id, clientRequestId: row.client_request_id, kind: row.kind, model: row.model, prompt: row.prompt,
     nsfw: row.nsfw, status: row.status, createdAt: row.created_at,
     providerRequestId: row.provider_request_id ?? null, providerHttpStatus: row.provider_http_status ?? null,
     ...(row.status === "failed" && validProviderTaskId(row.provider_task_id) ? { providerTaskId: row.provider_task_id } : {}),
@@ -226,15 +233,24 @@ async function normalizedParameters(kind: BusinessKind, parameters: Record<strin
       // Validate scalar parameters/counts before private storage/provider reads.
       buildBusinessSeedancePayload(adapterParameters, types.map((ref, index) => ({ type: ref.type, url: `owned-reference-${index}` })));
     } catch { fail(); }
-    const local = assetIds?.length ? await createBusinessReferenceUrls(userId, accountId, credential.id, assetIds, model.nsfw) : [];
-    const constraints = { minSide: 300, maxBytes: 30 * 1024 * 1024 - 1, mimeTypes: ["image/png", "image/jpeg", "image/webp"] };
+    const mapPosition = (group: string[]) => (error: unknown): never => {
+      if (error instanceof BusinessError) {
+        const source = group[(error.referenceIndex ?? (group.length === 1 ? 1 : 0))-1];
+        error.referenceIndex = source ? referenceOrder.indexOf(source)+1 : undefined;
+      }
+      throw error;
+    };
+    const local = assetIds?.length ? await createBusinessReferenceUrls(userId, accountId, credential.id, assetIds, model.nsfw)
+      .catch(mapPosition(assetIds.map(id=>"local:"+id))) : [];
+    const constraints = { minSide: 300, minAspectRatio: 0.4, maxAspectRatio: 2.5, maxBytes: 30 * 1024 * 1024 - 1, mimeTypes: ["image/png", "image/jpeg", "image/webp"] };
     const sourceImageLimit = model.seedance.references.image;
-    const originals = ownUploads.length ? await resolveBusinessUploadSources(userId, accountId, credential.id, ownUploads, model.nsfw, constraints, sourceImageLimit, providerAssets.map(asset => asset.id), credential.apiKey) : [];
-    const generated = generatedIds.length ? await resolveBusinessGeneratedImageSources(userId, accountId, credential.id, generatedIds, model.nsfw, { ...constraints, minAspectRatio: 0.4, maxAspectRatio: 2.5 }, sourceImageLimit) : [];
-    const registered = providerAssets.length ? await resolveBusinessProviderAssets(providerAssets, { apiKey: credential.apiKey }) : [];
+    const originals = ownUploads.length ? await resolveBusinessUploadSources(userId, accountId, credential.id, ownUploads, model.nsfw, constraints, sourceImageLimit, providerAssets.map(asset => asset.id)).catch(mapPosition(ownUploads.map(id=>"business:"+id))) : [];
+    const generated = generatedIds.length ? await resolveBusinessGeneratedImageSources(userId, accountId, credential.id, generatedIds, model.nsfw, constraints, sourceImageLimit).catch(mapPosition(generatedIds.map(id=>"generated:"+id))) : [];
+    const registered = providerAssets.length ? await resolveBusinessProviderAssets(providerAssets, { apiKey: credential.apiKey }).catch(mapPosition(providerAssets.map(ref=>"provider:"+ref.id))) : [];
     if (local.length !== (assetIds?.length ?? 0) || originals.length !== ownUploads.length || generated.length !== generatedIds.length || registered.length !== providerAssets.length) fail("invalid_reference");
     const resolved = new Map([...local, ...originals, ...generated, ...registered].map((ref, index) => [keys[index], ref]));
-    try { return buildBusinessSeedancePayload(adapterParameters, referenceOrder.map(key => resolved.get(key)!)); }
+    const trusted = await registeredSeedanceSources({userId,accountId,credential}, referenceOrder, referenceOrder.map(key => resolved.get(key)!));
+    try { return buildBusinessSeedancePayload(adapterParameters, trusted); }
     catch { fail(); }
   }
   if (kind === "video" && model.dedicatedVideo) {
@@ -485,6 +501,28 @@ function terminalVideoError(result: Record<string, unknown>): string | undefined
   if (status === "failed" || status === "error") return structuredProviderError(result.error) ?? "provider_failed";
 }
 
+// Store only allowlisted reasons and bounded positions. Never persist upstream text or signed URLs.
+function seedanceProblem(row: BusinessGenerationRow, error: unknown) {
+  if (!getSeedanceCapability(row.model)) return;
+  const message = typeof error === "string" ? error : record(error) && typeof error.message === "string" ? error.message : "";
+  const text = message.slice(0,2048);
+  const realPerson = /(?:input image|reference image|input video).{0,400}may contain (?:a )?real person/i.test(text);
+  const refs = row.output?.reuseInput?.references ?? [];
+  const positions = new Set<number>();
+  // Router's content[0] is the text. input_references and frame_images are zero-based.
+  for (const [,field,index] of text.matchAll(/\b(content|input_references|frame_images)\[(\d{1,2})\]/gi)) {
+    const position = Number(index)+(field.toLowerCase()==="content"?0:1);
+    const ref = refs[position-1];
+    if (ref && (!realPerson || ref.type === (/input video/i.test(text)?"video":"image"))) positions.add(position);
+  }
+  if (realPerson || positions.size) return {realPerson, output:{problemPositions:[...positions]}};
+}
+
+function failVideo(row: BusinessGenerationRow, error: unknown, code: string, taskId?: string | null) {
+  const issue = seedanceProblem(row,error);
+  return updateGeneration(row, "failed", issue?.output ?? null, issue?.realPerson ? "seedance_real_person" : code, null, taskId);
+}
+
 function providerErrorCode(error: unknown) {
   if (error instanceof SirayaApiError) {
     if (isProviderContentPolicy(error)) return "provider_content_policy";
@@ -569,6 +607,7 @@ async function submitReservedGeneration(user: UserRow, account: BusinessAccount,
     else result = await createChatCompletion(payload as unknown as Parameters<typeof createChatCompletion>[0], options);
   } catch (error) {
     const code = providerErrorCode(error);
+    if (row.kind === "video" && code !== "outcome_unknown") return failVideo(row, error, code);
     return updateGeneration(row, code === "outcome_unknown" ? "unknown" : "failed", null, code);
   }
   if (!record(result)) return updateGeneration(row, "unknown", null, "outcome_unknown");
@@ -613,7 +652,7 @@ async function submitReservedGeneration(user: UserRow, account: BusinessAccount,
     const url = videoUrl(result, row.model);
     const id = validProviderTaskId(result.id) ? result.id : null;
     const failure = terminalVideoError(result);
-    if (failure) return updateGeneration(row, "failed", null, failure, null, id);
+    if (failure) return failVideo(row, result.error, failure, id);
     if (url) {
       await updateGeneration(row, "processing", null, null, { videoUrl: url }, id);
       return getBusinessGeneration(user, account, row.id);
@@ -745,7 +784,7 @@ export async function getBusinessGeneration(user: UserRow, account: BusinessAcco
     try { result = await getVideoStatus(row.provider_task_id, { apiKey: credential.apiKey }); }
     catch (error) {
       const code = providerErrorCode(error);
-      if (code === "provider_content_policy" || code === "provider_unauthorized") return await updateGeneration(row, "failed", null, code);
+      if (code === "provider_content_policy" || code === "provider_unauthorized" || (code === "provider_invalid_input" && seedanceProblem(row,error))) return await failVideo(row, error, code);
       const missingTask = error instanceof SirayaApiError && [400, 404, 410].includes(error.status);
       if (!recovering && (stale || missingTask && ageSeconds >= STATUS_GRACE_SECONDS)) {
         return await updateGeneration(row, "unknown", null, "outcome_unknown");
@@ -757,7 +796,7 @@ export async function getBusinessGeneration(user: UserRow, account: BusinessAcco
     const completed = ["completed", "succeeded", "success"].includes(status);
     const url = videoUrl(result, row.model) ?? (completed && usesVideoContentEndpoint(row.model) ? veoContentUrl(row.provider_task_id) : null);
     const failure = terminalVideoError(result);
-    if (failure) row = await updateGeneration(row, "failed", null, failure);
+    if (failure) row = await failVideo(row, result.error, failure);
     else if (url && (completed || !recovering)) {
       // Recover the same provider result if storing the video is interrupted.
       row = await updateGeneration(row, "processing", null, null, { videoUrl: url });

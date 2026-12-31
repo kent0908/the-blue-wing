@@ -35,6 +35,7 @@ interface Props {
   mode: "none" | "local" | "image" | "seedance" | "native" | "native-with-personal";
   personalMaxBytes?: number;
   includeVideo?: boolean;
+  problemKeys?: Set<string>;
   attached: MentionCandidate[];
   boundTags: () => string[];
   tagFor: (candidate: MentionCandidate) => string;
@@ -287,11 +288,11 @@ export default function BusinessPrompt(props: Props) {
     }}>
     <label htmlFor={id}>{props.label}</label>
     {mode !== "none" && props.attached.length > 0 && <div className={picker.strip} aria-label={t.quick} role="group">
-      {props.attached.map(asset => <button key={asset.key} type="button" className={picker.tile}
+      {props.attached.map(asset => <button key={asset.key} type="button" className={picker.tile} aria-invalid={props.problemKeys?.has(asset.key)||undefined} style={props.problemKeys?.has(asset.key)?{outline:"2px solid #ff8071",outlineOffset:"-2px"}:undefined}
         title={`${t.quick} · ${asset.name}`} aria-label={`${t.quick} · ${labels.get(asset.key)} · ${asset.name}`}
         onMouseDown={event => event.preventDefault()} onClick={() => choose(asset)}>
         <Thumbnail key={asset.src} src={asset.src} fallbackSrc={asset.fallbackSrc} type={asset.type} />
-        <span>{labels.get(asset.key)}</span>
+        <span>{props.problemKeys?.has(asset.key)?"⚠ ":""}{labels.get(asset.key)}</span>
       </button>)}
     </div>}
     <textarea id={id} ref={input} required value={props.value} maxLength={props.maxLength} placeholder={props.placeholder}

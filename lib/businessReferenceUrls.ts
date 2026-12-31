@@ -145,8 +145,10 @@ export async function createBusinessReferenceUrls(
   if (rows.length !== assetIds.length || assetIds.some(id => !validAsset(byId.get(id), ownerId, profile))) throw new BusinessError("invalid_reference");
   // Fail invalid dimensions/bytes before the caller reserves or submits a billable task. Sequential reads bound memory to one file.
   const durations = new Map<number, number>();
+  let referenceIndex = 0;
   try {
     for (const id of assetIds) {
+      referenceIndex++;
       const asset = byId.get(id)!;
       if (isVideo) {
         const bytes = await readReferenceBlob(asset);
@@ -156,7 +158,7 @@ export async function createBusinessReferenceUrls(
         await readVerifiedReferenceImage(asset, profile);
       }
     }
-  } catch { throw new BusinessError(isVideo ? "wan_video_invalid" : "invalid_reference"); }
+  } catch { const error = new BusinessError(isVideo ? "wan_video_invalid" : "invalid_reference"); if (!profile) error.referenceIndex=referenceIndex; throw error; }
   if (!await authorized(ownerId, accountId, credentialId, nsfw)) throw new BusinessError("invalid_reference");
   const iat = nowSeconds();
   return assetIds.map(sid => {

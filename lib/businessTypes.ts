@@ -29,6 +29,7 @@ export interface BusinessAccess {
 
 /** Codes are deliberately separate from provider errors, which may include secrets. */
 export class BusinessError extends Error {
+  referenceIndex?: number;
   readonly code: string;
   readonly status: number;
   constructor(code: string, status = 400) {

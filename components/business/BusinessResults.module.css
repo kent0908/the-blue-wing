@@ -30,3 +30,7 @@
 .composerStage .recent { padding: 10px 16px; }
 .composerStage .recentHeader { flex-wrap: wrap; margin: 0; }
 .composerStage .rail { margin-top: 8px; }
+
+.problemRefs{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;max-height:200px;overflow:auto}
+.problemRefs span{display:grid;justify-items:center;gap:5px;border:1px solid #ca655d;padding:6px;border-radius:8px;color:#ffb0a5;font-size:12px}
+.problemRefs img{width:68px;height:68px;object-fit:contain;background:#121416;border-radius:4px}

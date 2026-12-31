@@ -79,6 +79,7 @@ export default function BusinessWorkspace() {
   const [access, setAccess] = useState<BusinessAccess | null>(null);
   const [auth, setAuth] = useState<"loading" | "signedOut" | "unverified" | "signedIn">("loading");
   const [error, setError] = useState("");
+  const [registrationIssue, setRegistrationIssue] = useState<string>();
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
   const [company, setCompany] = useState("");
@@ -698,20 +699,23 @@ export default function BusinessWorkspace() {
     productionControls.current?.close();
     submitLock.current = true;
     setConfirmation(null);
-    setSubmitting(true); setError(""); setNotice("");
+    setSubmitting(true); setError(""); setNotice(""); setRegistrationIssue(undefined);
     saveReceipt({ requestId: request.clientRequestId, expiresAt: Date.now() + RECEIPT_EXPIRY });
     try {
       const response = await fetch("/api/business/generations", {
         method: "POST", headers: { ...REQUEST_HEADERS, Prefer: "respond-async",...(studioRequest.current===request?{"x-blue-wing-app":"1"}:{}) },
-        body: JSON.stringify(request), signal: AbortSignal.timeout(SUBMISSION_TIMEOUT),
+        body: JSON.stringify(request), signal: AbortSignal.timeout(selected?.seedance && request.parameters.referenceOrder?.length ? 280_000 : SUBMISSION_TIMEOUT),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
-        if (!PRE_SUBMIT_ERRORS.has(data?.error?.code) && (response.status >= 500 || response.status === 408 || data?.error?.code === "outcome_unknown")) setUncertain(true);
+        if (!data?.error?.referenceIndex && !PRE_SUBMIT_ERRORS.has(data?.error?.code) && (response.status >= 500 || response.status === 408 || data?.error?.code === "outcome_unknown")) setUncertain(true);
         else {
           saveReceipt(null);
           const code = data?.error?.code;
-          setError((code === "wan_video_invalid" || code === "wan_video_duration") && typeof data.error.message === "string" ? data.error.message : businessError(t, code));
+          const index = data.error?.referenceIndex;
+          const key = Number.isInteger(index) && index > 0 ? (request.parameters.referenceOrder?.[index-1] ?? confirmationReferences[index-1]?.key) : undefined;
+          if (key) setRegistrationIssue(key);
+          setError(key ? t.problemReference+" #"+index+" · "+businessError(t,code) : (code === "wan_video_invalid" || code === "wan_video_duration") && typeof data.error.message === "string" ? data.error.message : businessError(t, code));
         }
         return;
       }
@@ -802,6 +806,7 @@ export default function BusinessWorkspace() {
     setJobs(current => current.map(old => old.id === job.id ? job : old));
   };
   const previewJob = visibleJobs.find(job => job.id === selectedJobId) ?? visibleJobs.find(job => job.model === selected?.id);
+  const problemKeys = new Set(selected?.seedance && !submitting ? (error && registrationIssue ? [registrationIssue] : previewJob?.model === selected.id ? previewJob.problemReferences?.map(item=>item.key) : []) : []);
   const focusPreview = () => {
     const pane = workspacePreview.current, root = workspaceScroll.current;
     if(!pane || !root) return;
@@ -893,7 +898,7 @@ export default function BusinessWorkspace() {
     <div className={approved ? studio.activeContent : studio.entry}>
     {!approved && <><h1>{studioDesignCopy(locale).setup}</h1><p>{studioDesignCopy(locale).setupHint}</p></>}
     {auth !== "loading" && (!approved || !access?.keyConfigured) && <BusinessSetupProgress step={auth !== "signedIn" ? 0 : !approved ? access?.account?.status === "pending" ? 2 : 1 : 3} />}
-    {error ? <p role="alert" className={styles.feedback}>{error}</p> : null}{notice || reuseLoading || submitting ? <p role="status" className={styles.success}>{submitting ? resultsCopy.registering : reuseLoading ? resultsCopy.reuseLoading : notice}</p> : null}
+    {error ? <p role="alert" className={styles.feedback}>{error}</p> : null}{notice || reuseLoading || submitting ? <p role="status" className={styles.success}>{submitting ? selected?.seedance && orderedMentions.length ? t.registerBusy : resultsCopy.registering : reuseLoading ? resultsCopy.reuseLoading : notice}</p> : null}
     {auth === "loading" ? <p className={styles.description} role="status">{t.loading}</p> : auth === "signedOut" ? <section className={styles.panel}><div className={styles.row}><Link href={`/login?next=${encodeURIComponent(businessStudioHref({ kind, modelId, tab }))}`} className={styles.button}>{t.login}</Link></div></section> : auth === "unverified" ? <p className={styles.warning}>{t.verifyEmail}</p> : !access ? <section className={styles.panel}><button className={styles.secondary} onClick={refresh} disabled={loading}>{loading ? t.checking : t.refresh}</button></section> : !approved ? <section className={styles.panel}>
       <div className={styles.panelHead}><div><h2 className={styles.heading}>{t.applyTitle}</h2><p className={styles.description}>{t.applyText}</p></div><button type="button" className={styles.small} onClick={refresh} disabled={loading}>{loading ? t.checking : t.refresh}</button></div>
       {access.account ? <div className={styles.stateCard}><span className={styles.status}>{t[access.account.status]}</span><p>{access.account.status === "pending" ? t.pendingText : access.account.status === "rejected" ? t.rejectedText : t.suspendedText}</p>{access.account.reviewNote ? <p className={styles.review}><strong>{t.reviewNote}</strong><br />{access.account.reviewNote}</p> : null}</div> : null}
@@ -938,7 +943,7 @@ export default function BusinessWorkspace() {
               </div>}
               {kind === "video" && selectedReferenceKeys.size > 0 && <span className={studio.referenceCount}>{s.selectedReferences} · {selectedReferenceKeys.size}</span>}
             </div>}
-            <BusinessPrompt value={prompt} onChange={setPrompt} maxLength={promptLimit} label={t.prompt} placeholder={t.promptPlaceholder} note={t.keyWarning} assets={assets} mode={!selected?.supportsReferences ? "none" : selected.seedance ? "seedance" : wanPersonal ? "native-with-personal" : selected.dedicatedVideo ? "native" : "image"} personalMaxBytes={wanPersonal ? personalMaxBytes : undefined} includeVideo={showWanVideos && dedicatedMode !== "image-to-video" && dedicatedMode !== "first-last-frame"} onPick={pickMention} attached={orderedMentions} boundTags={() => Object.keys(mentionBindings.current)} tagFor={candidate => allocateMention({ ...candidate, type: candidate.type ?? "image" }, mentionBindings.current)} selectedKeys={selectedReferenceKeys} selectedProviderAssets={providerAssets} />
+            <BusinessPrompt problemKeys={problemKeys} value={prompt} onChange={setPrompt} maxLength={promptLimit} label={t.prompt} placeholder={t.promptPlaceholder} note={t.keyWarning} assets={assets} mode={!selected?.supportsReferences ? "none" : selected.seedance ? "seedance" : wanPersonal ? "native-with-personal" : selected.dedicatedVideo ? "native" : "image"} personalMaxBytes={wanPersonal ? personalMaxBytes : undefined} includeVideo={showWanVideos && dedicatedMode !== "image-to-video" && dedicatedMode !== "first-last-frame"} onPick={pickMention} attached={orderedMentions} boundTags={() => Object.keys(mentionBindings.current)} tagFor={candidate => allocateMention({ ...candidate, type: candidate.type ?? "image" }, mentionBindings.current)} selectedKeys={selectedReferenceKeys} selectedProviderAssets={providerAssets} />
             {!modelsLoading && !selectedModels.length && <button className={styles.small} type="button" onClick={loadModels}>{t.refresh}</button>}
             {!modelsLoading && modelId && !selected && <p className={styles.warning} role="alert">{s.modelUnavailable}</p>}
             <div className={studio.coreControls}>
@@ -965,7 +970,7 @@ export default function BusinessWorkspace() {
               <label className={styles.check}><input type="checkbox" checked={imagePromptExtend} onChange={e => setImagePromptExtend(e.target.checked)} aria-describedby={selected.zImage.promptExtendSurcharged ? "business-z-rewrite-cost" : undefined} />{operations.promptRewrite}</label>
               {selected.zImage.promptExtendSurcharged ? <p className={styles.note} id="business-z-rewrite-cost">{operations.promptRewriteSurcharge}</p> : null}
             </div> : null}
-            {selected?.seedance ? <BusinessSeedanceControls key={credential?.id ?? "current-key"} capability={selected.seedance} mode={videoMode} onMode={chooseVideoMode} assets={assets} assetIds={assetIds} onLocalSelection={toggleLocalReference} providerAssets={providerAssets} nativeAssets={imageBusinessAssets} onNativeRemove={id => { setImageBusinessAssets(current => current.filter(asset => asset.uploadId !== id)); setReferenceOrder(current => current.filter(key => key !== `business:${id}`)); setConfirmation(null); }} onProviderSelection={toggleProviderReference} onProviderReplacement={replaceLinkedSeedanceOriginal} referenceOrder={referenceOrder} outputFormat={outputFormat} onOutputFormat={setOutputFormat} seed={seed} onSeed={setSeed} onOpenAssets={() => { setError(""); setReferencePickerOpen(true); }} /> : null}
+            {selected?.seedance ? <BusinessSeedanceControls problemKeys={problemKeys} key={credential?.id ?? "current-key"} capability={selected.seedance} mode={videoMode} onMode={chooseVideoMode} assets={assets} assetIds={assetIds} onLocalSelection={toggleLocalReference} providerAssets={providerAssets} nativeAssets={imageBusinessAssets} onNativeRemove={id => { setImageBusinessAssets(current => current.filter(asset => asset.uploadId !== id)); setReferenceOrder(current => current.filter(key => key !== `business:${id}`)); setConfirmation(null); }} onProviderSelection={toggleProviderReference} onProviderReplacement={replaceLinkedSeedanceOriginal} referenceOrder={referenceOrder} outputFormat={outputFormat} onOutputFormat={setOutputFormat} seed={seed} onSeed={setSeed} onOpenAssets={() => { setError(""); setReferencePickerOpen(true); }} /> : null}
             {selected?.dedicatedVideo ? <>
               <BusinessDedicatedVideoControls
                 capability={selected.dedicatedVideo}
@@ -1033,7 +1038,7 @@ export default function BusinessWorkspace() {
         <dt>{t.providerBilling}</dt><dd>{t.noCredits}</dd>
         {credential ? <><dt>{t.last4}</dt><dd>•••• {credential.last4}</dd></> : null}
         {confirmation.parameters.mode ? <><dt>{d.mode}</dt><dd>{({ freestyle: d.freestyle, "text-to-video": d.textToVideo, "image-to-video": d.imageToVideo, "first-last-frame": d.firstLastFrame, "subject-reference": d.subjectReference, "video-edit": d.videoEdit, "video-extend": d.videoExtend })[confirmation.parameters.mode]}</dd></> : null}
-        {confirmationReferences.length > 0 ? <><dt>{t.references} · {confirmationReferences.length}</dt><dd><ol className={styles.confirmationReferences}>{confirmationReferences.map(reference => <li key={reference.key}>{reference.name} <small>· {d[reference.type]}</small></li>)}</ol></dd></> : null}
+        {confirmationReferences.length > 0 && selected?.seedance && <><dt>SIRAYA</dt><dd>{t.autoRegister}</dd></>}{confirmationReferences.length > 0 ? <><dt>{t.references} · {confirmationReferences.length}</dt><dd><ol className={styles.confirmationReferences}>{confirmationReferences.map(reference => <li key={reference.key}>{reference.name} <small>· {d[reference.type]}</small></li>)}</ol></dd></> : null}
         {confirmation.kind === "image" ? <><dt>{operations.imageCount}</dt><dd>{confirmation.parameters.n ?? 1} · {confirmation.parameters.size}{confirmation.parameters.quality ? ` · ${confirmation.parameters.quality}` : ""}</dd></> : null}
         {confirmation.kind === "video" ? <><dt>{t.duration}</dt><dd>{confirmation.parameters.seconds === -1 ? d.automatic : `${confirmation.parameters.seconds}s`} · {confirmation.parameters.resolution} · {confirmation.parameters.aspect_ratio ?? (models.find(model => model.id === confirmation.parameters.model)?.dedicatedVideo?.aspectRatioFromSource ? dedicatedCopy.sourceAspect : "")}{confirmation.parameters.output_format ? ` · ${confirmation.parameters.output_format.toUpperCase()}` : ""}</dd></> : null}
       </dl>
