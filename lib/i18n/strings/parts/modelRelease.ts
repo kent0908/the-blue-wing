@@ -1,5 +1,11 @@
 /** Model release copy, shared by visible pages and answer schemas. */
 const rows: readonly (readonly [string, string, string])[] = [
+  ["從一個動作試拍。","Start with a single movement.","ひとつの動きで試し撮り。"],
+  ["選 480p 試拍，確認節奏後可改用 720p 或 1080p。指定 4–30 秒，輸入文字、設定首尾幀，或加入最多 10 張參考圖。","Test timing at 480p, then choose 720p or 1080p. Set 4–30 seconds and write a prompt, set the first and last frames, or add up to 10 reference images.","480p で動きを確認し、720p または 1080p で仕上げます。4～30 秒を指定し、テキスト、開始・終了フレーム、または最大 10 枚の参照画像を使います。"],
+  ["先試節奏，再補聲音。","Try the timing, then add sound.","テンポを決めてから音を加える。"],
+  ["貼上參考圖，待 SIRAYA 登錄後再生成。支援 480p、720p、1080p 及 MP4、MOV。可單獨參照音訊。加入參照影片時請用自動秒數。","Paste an image and wait for SIRAYA registration. Choose 480p, 720p or 1080p and MP4 or MOV. Audio can be the only reference. Use automatic duration with video references.","画像を貼り付け、SIRAYA への登録後に生成します。480p・720p・1080p、MP4・MOV に対応。音声だけでも参照できます。参照動画がある場合は秒数を自動にしてください。"],
+  ["混合參照最多 20 個，圖片 10 張、影片 5 段、音訊 5 段。首尾幀模式只用兩張圖片。","Use up to 20 references, with limits of 10 images, 5 videos and 5 audio clips. First and last frame mode takes two images only.","参照は合計 20 件までで、画像 10 枚、動画 5 本、音声 5 本が上限です。開始・終了フレーム指定では画像 2 枚のみ使用します。"],
+  ["4K 輸出","4K output","4K 出力"],
   ["依用量計費","Usage-based pricing","従量課金"],
   ["把風留在畫面裡。","Let the wind linger.","風の余韻を残す。"],
   ["用 4K 拍一個慢推鏡頭。先寫光線落在哪裡，再寫衣角、樹葉或水面怎麼動。","Try a slow push in 4K. Place the light, then describe a moving hem, a leaf or a ripple.","4Kで静かに寄るショット。光の位置を決め、裾や葉、水面の動きを描きます。"],

@@ -37,6 +37,7 @@ export function buildBusinessModelCatalog(raw: unknown) {
   for (const entry of raw.data) {
     if (!record(entry) || !safeId(entry.id) || seen.has(entry.id.toLowerCase())) continue;
     const id = entry.id;
+    if (isRetiredGenerationModel(id)) continue;
     seen.add(id.toLowerCase());
     const additional = getBusinessAdditionalModel(id);
     const common = { id, displayName: additional?.displayName ?? modelLabel(id), nsfw: additional?.nsfw ?? /(?:^|-)(?:nsfw|uncensored|spicy)(?:-|$)/i.test(id) };
@@ -58,7 +59,6 @@ export function buildBusinessModelCatalog(raw: unknown) {
       models.push({ ...common, modality: "image", supportsReferences: true, sizes: image.sizes, maxReferenceImages: image.maxReferenceImages, maxImageCount: image.maxImageCount, imageControls: image.controls, ...(image.promptMaxChars ? { promptMaxChars: image.promptMaxChars } : {}) }); continue;
     }
     if (!dedicatedVideo && ((additional && !getKlingVideoModel(id)) || /(?:^|-)spicy(?:-|$)|^gemini-omni(?:-|$)/i.test(id))) { unavailable("adapter_pending"); continue; }
-    if (isRetiredGenerationModel(id)) { unavailable("retired"); continue; }
     if (["audio", "embedding", "avatar", "tool"].includes(kind)) { unavailable("dedicated_tool"); continue; }
     const seedance = getSeedanceCapability(id);
     if (seedance) {

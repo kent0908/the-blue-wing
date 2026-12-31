@@ -6,13 +6,13 @@ import { getKlingVideoModel } from "./klingVideo";
 import { getMiniMaxVideoModel } from "./minimaxVideo";
 import { studioVideo } from "./studioVideo";
 export function isRetiredGenerationModel(id: string): boolean {
-  return /(?:^|-)happyhorse[-.]1[.-]0(?:-|$)/i.test(id);
+  return /(?:^|[-_. ])happy[-_ ]?horse(?:[-_. ]|\d|$)/i.test(id);
 }
 export function isGenerationPickerModel(id: string): boolean {
   if (isRetiredGenerationModel(id)) return false;
   if (studioVideo(id) || /^kling-image-4\.0(?:-long)?$/.test(id)) return true;
   // Keep unreviewed aliases out of the generic fallback.
-  if (/^(?:(?:nsfw|siraya)-)*(?:magi-2|seedance-2\.6|happywan(?:-prime)?)$/i.test(id)) return false;
+  if (/^(?:(?:nsfw|siraya)-)*(?:magi-2|seedance-2\.6(?:-flash)?|happywan(?:-prime)?)$/i.test(id)) return false;
   if (/(?:^|-)spicy(?:-|$)|^gemini-omni(?:-|$)|^wan3\.0-video(?:-prime)?-pro$/i.test(id)) return false;
   if (/^(?:(?:NSFW|SIRAYA)-)*kling(?:-|$)/i.test(id)) return !!getKlingVideoModel(id);
   if (/^(?:(?:NSFW|SIRAYA)-)*minimax-h3(?:-|$)/i.test(id)) return !!getMiniMaxVideoModel(id);

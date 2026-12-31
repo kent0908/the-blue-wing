@@ -12,14 +12,14 @@ const {tariffFor,actualRetailCredits,reserveRetailCredits} = require("../lib/ret
 const {modalityOf,creditsFromRateCard} = require("../lib/pricing");
 const {getImageModel,sizeOptionsFor} = require("../lib/imageModels");
 const {buildBusinessModelCatalog} = require("../lib/businessModelCatalog");
-const ids = ["SIRAYA-Seedance-2.6","kling-4.5-preview","magi-2","happywan","happywan-prime","gemini-omni-1.1-flash-preview","gpt-image-2.6-flare","gpt-image-2.6-sunburst","gpt-image-2.5-flare","gemini-nano-banana-2.1","gemini-nano-banana-3","kling-image-4.0","kling-image-4.0-long"];
+const ids = ["SIRAYA-Seedance-2.6","kling-4.5-preview","magi-2","happywan","happywan-prime","gemini-omni-1.1-flash-preview","gpt-image-2.6-flare","gpt-image-2.6-sunburst","gpt-image-2.5-flare","gemini-nano-banana-2.1","gemini-nano-banana-3","kling-image-4.0","kling-image-4.0-long","SIRAYA-Seedance-2.6-flash"];
 const models = ids.map(id => ({id,modality:modalityOf(id)}));
 const rates = models.map(({id}) => ({modelId:id,modality:tariffFor(id).modality,metered:true}));
 const list = newestFirst(publicCatalog([...models].reverse(),rates));
 assert.equal(list.length,ids.length);
 assert(list.every(m=>m.available));
 assert(!publicCatalog(models,[]).some(m=>m.available));
-assert.deepEqual(list.filter(m=>m.modality==="video").slice(0,3).map(m=>m.id),ids.slice(0,3));
+assert.deepEqual(list.filter(m=>m.modality==="video").slice(0,4).map(m=>m.id),[ids.at(-1),...ids.slice(0,3)]);
 const business = buildBusinessModelCatalog({data:models});
 assert.equal(business.models.length,ids.length,JSON.stringify(business.unavailableModels));
 let combinations = 0;
@@ -67,4 +67,7 @@ assert.equal(cost(5,{}, {completion_tokens:10000}),null);
 assert.equal(cost(5,{}, {prompt_tokens:0,completion_tokens:10000,completion_tokens_details:{video_tokens:10000}}),70);
 assert.equal(cost(11,{size:"2K",references:2}),28);
 assert.equal(cost(12,{size:"1K",references:1}),221);
+for (const [resolution,credits] of [["480p",2080],["720p",1880],["1080p",1680]]) {
+  assert.equal(cost(ids.length-1,{resolution,videoInput:false},{completion_tokens:1000000}),credits);
+}
 console.log("PASS",ids.length,"studio models,",combinations,"quote combinations, reference contracts, order and settlement");

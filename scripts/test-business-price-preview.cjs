@@ -17,6 +17,18 @@ const rules = calc.priceRules({ pricing: [
 ] }, 'public');
 const price = (change, schedule = rules) => calc.estimateBusinessPrice({ ...settings, ...change }, schedule);
 const schedule = (...meters) => calc.priceRules({pricing:[tier([], ...meters)]},'public');
+// Flash pricing has six separate public tiers. Verify boundaries for both input paths.
+const flashModel = 'SIRAYA-Seedance-2.6-flash';
+const snapshot = load('lib/retailTariffs.ts').default[flashModel.toLowerCase()];
+const flashRules = calc.priceRules({code:flashModel,pricing:snapshot.tiers.map(t=>tier(
+  t.when.map(({key,op,value})=>predicate(key,op,value)),
+  ...Object.entries(t.meters).map(([key,[value,scale]])=>units(key,value,String(scale)))
+))},'public');
+for(const [resolution,still,clip] of [['480p',0.2497976,0.30744],['720p',0.5076,0.6048],['1080p',1.0206,1.215]]){
+  const base={model:flashModel,seconds:5,resolution};
+  assert.equal(Number(price(base,flashRules).video.estimate),still);
+  assert.equal(Number(price({...base,videoInput:true,inputSeconds:5},flashRules).video.estimate),clip);
+}
 // Regression cases checked against settled generation receipts. Synthetic
 // schedules keep this test independent of live credentials and price changes.
 const uhd = schedule(units('Output Tokens','5'),units('Reasoning Tokens','5'));

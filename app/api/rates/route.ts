@@ -1,3 +1,4 @@
+import { isRetiredGenerationModel } from "@/lib/generationPickerModels";
 import { tariffs } from "@/lib/retailMeter";
 import { NextResponse } from "next/server";
 import { listRates,accountRetailRates } from "@/lib/rateCard";
@@ -16,7 +17,7 @@ export async function GET() {
       .filter((r) => r.active)
       .map((r) => ({ modelId: r.modelId, modality: r.modality, credits: r.credits }));
     return NextResponse.json(
-      { rates: [...rates,...metered,...extra] },
+      { rates: [...rates,...metered,...extra].filter(rate => !isRetiredGenerationModel(rate.modelId)) },
       { headers: { "Cache-Control": "public, s-maxage=10, stale-while-revalidate=60" } }
     );
   } catch {

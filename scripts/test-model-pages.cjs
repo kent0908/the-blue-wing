@@ -31,11 +31,11 @@ function checkPublicModels() {
  const {modalityOf}=load("lib/pricing.ts");
  const {MODEL_PAGES}=load("lib/seo/models.ts");
  const ids=["gpt-image-2.5-sunburst","gpt-image-2.5-flare","gpt-image-2.6-sunburst","gpt-image-2.6-flare",
-   "SIRAYA-Seedance-2.5","SIRAYA-Seedance-2.6","kling-4.0","kling-4.5-preview","magi-2","happywan","happywan-prime"];
+   "SIRAYA-Seedance-2.5","SIRAYA-Seedance-2.6","SIRAYA-Seedance-2.6-flash","kling-4.0","kling-4.5-preview","magi-2","happywan","happywan-prime"];
  const catalog=ids.map(id=>({id,modality:modalityOf(id)}));
  assert.equal(modalityOf("magi-2"),"video");
  for(const {id} of catalog) {
-   const fresh=/^(?:gpt-image-2\.6-|SIRAYA-Seedance-2\.6$|kling-4\.5-preview$|magi-2$)/.test(id);
+   const fresh=/^(?:gpt-image-2\.6-|SIRAYA-Seedance-2\.6(?:-flash)?$|kling-4\.5-preview$|magi-2$)/.test(id);
    assert.equal(isNewModel(id,catalog),fresh,id);
    for(const badge of ["新","NEW","new",null]) assert.equal(showcaseBadge(badge,id,catalog),fresh?"新":null,id);
    assert.equal(showcaseBadge("熱門",id,catalog),"熱門");

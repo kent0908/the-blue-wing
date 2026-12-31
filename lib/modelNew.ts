@@ -6,7 +6,7 @@
 type Entry = { id: string };
 const releases = new Set([
   "gpt-image-2.6-flare", "gpt-image-2.6-sunburst",
-  "seedance-2.6", "kling-4.5-preview", "magi-2",
+  "seedance-2.6-flash", "seedance-2.6", "kling-4.5-preview", "magi-2",
   "minimax-m3", "minimax-h3", "minimax-h3-max",
 ]);
 
@@ -66,10 +66,10 @@ export function newestFirst<T extends Entry>(entries: readonly T[]): T[] {
     const key = orderKey(entry.id);
     const rank = priority.findIndex(p => p.family === key.family && compareVersions(key.parts,p.parts) <= 0);
     if (!families.has(key.family)) families.set(key.family,i);
-    return { entry, ...key, rank: rank < 0 ? priority.length : rank, group: families.get(key.family)! };
+    return { entry, ...key, flash26: base(entry.id) === "seedance-2.6-flash", rank: rank < 0 ? priority.length : rank, group: families.get(key.family)! };
   });
   return ranked.sort((a,b) =>
     Number(a.adult) - Number(b.adult) || a.rank - b.rank || a.group - b.group ||
-    compareVersions(a.parts,b.parts)
+    compareVersions(a.parts,b.parts) || Number(b.flash26) - Number(a.flash26)
   ).map(row => row.entry);
 }

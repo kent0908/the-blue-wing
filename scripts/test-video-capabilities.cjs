@@ -19,12 +19,12 @@ const safety=load('lib/promptSafety.ts');
 const layers=load('lib/layerDecomposition.ts',{'./siraya':{SirayaApiError}});
 const {validateGeneration} = load('lib/generationValidation.ts', {'./imageModels':images,'./layerDecomposition':layers,'./promptSafety':safety,'./siraya':{SirayaApiError},'./videoModels':caps,'./klingVideo':kling,'./minimaxVideo':minimax,'./generationPickerModels':picker});
 const matrix = [
-  ...['1.1-i2v','1.1-t2v'].map(v=>['happyhorse-'+v,['480p','720p','1080p']]),
   ...['ByteDance','NSFW'].flatMap(p=>['1.0-pro','1.0-pro-fast','1.5-pro'].map(v=>[p+'-Seedance-'+v,['480p','720p','1080p']])),
   ...['SIRAYA','NSFW'].flatMap(p=>[
     [p+'-Seedance-2.0',['480p','720p','1080p','4k']],
     [p+'-Seedance-2.5',['480p','720p','1080p']],
     ...['2.0-mini','2.0-fast'].map(v=>[p+'-Seedance-'+v,['480p','720p']])]),
+  ['SIRAYA-Seedance-2.6-flash',['720p','480p','1080p']],
   ['SIRAYA-Seedance-2.6',['4k','1080p','720p']],
   ['kling-4.5-preview',['1080p','480p']],
   ['magi-2',['1080p']],
@@ -42,7 +42,7 @@ for(const [model,expected] of matrix) {
 assert.deepEqual(caps.videoResolutionsForModel('dreamina-seedance-2-0-mini-260615'),['480p','720p']);
 assert.deepEqual(caps.videoResolutionsForModel('dreamina-seedance-2-0-260128'),['480p','720p','1080p','4k']);
 assert.deepEqual(caps.videoResolutionsForModel('new-unreviewed-video-model'),[]);
-for (const model of ['happyhorse-1.0-t2v','happyhorse-1.0-i2v','NSFW-happyhorse-1.0-r2v']) {
+for (const model of ['happyhorse-1.0-t2v','happyhorse-1.0-i2v','NSFW-happyhorse-1.0-r2v','happyhorse-1.1-t2v','happyhorse-1.1-i2v','happyhorse-1.1-r2v','SIRAYA-HappyHorse-2.0']) {
   assert.deepEqual(caps.videoResolutionsForModel(model),[]);
   assert.throws(()=>validateGeneration({model,prompt:'test',seconds:5,resolution:'720p'},'video'),e=>e.status===400);
 }

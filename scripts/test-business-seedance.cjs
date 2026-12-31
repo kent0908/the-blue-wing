@@ -7,6 +7,25 @@ const base = { model: 'SIRAYA-Seedance-2.5', prompt: 'A blue feather crosses a p
 const refs = (type, n) => Array.from({ length: n }, (_, i) => ({ type, url: `asset://owned-${type}-${i}` }));
 let count = 0;
 function test(name, fn) { fn(); count++; console.log('PASS ' + name); }
+test('Seedance 2.6 Flash grants and media budgets', () => {
+  assert.equal(caps('seedance-2.6-flash'),undefined);
+  for(const model of ['SIRAYA-Seedance-2.6-flash','NSFW-Seedance-2.6-flash']){
+    const p={...base,model,mode:'subject-reference',seconds:-1,output_format:'mov'};
+    const full=[...refs('image',10),...refs('video',5),...refs('audio',5)];
+    assert.equal(build(p,full).input_references.length,20);
+    for(const [type,max] of [['audio',5],['video',5],['image',10]]){
+      assert.equal(build(p,refs(type,max)).input_references.length,max);
+      assert.throws(()=>build(p,refs(type,max+1)));
+    }
+    for(const resolution of ['480p','720p','1080p']){
+      const wire=build({...p,resolution,seconds:30},refs('image',1));
+      assert.equal(wire.model,model);assert.equal(wire.output_format,'mov');assert.equal(wire.input_references[0].url,'asset://owned-image-0');
+    }
+    assert.throws(()=>build({...p,resolution:'4k'},full));
+    assert.throws(()=>build({...p,seconds:4},full));
+    assert.throws(()=>build({...p,seconds:31},refs('image',1)));
+  }
+});
 test('Seedance 2.6 exact grant and launch resolutions', () => {
   const p={...base,model:'SIRAYA-Seedance-2.6',resolution:'4k',seconds:30};
   assert.deepEqual(caps(p.model).resolutions,['4k','1080p','720p']);

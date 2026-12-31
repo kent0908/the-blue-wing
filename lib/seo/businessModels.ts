@@ -2,6 +2,11 @@ import type { ModelPage } from "./models";
 import { k } from "../i18n/k";
 import { HAPPYWAN_MODELS } from "../businessDedicatedVideo";
 export const BUSINESS_MODEL_PAGES: ModelPage[] = [
+  { slug: "seedance-2-6-flash", id: "SIRAYA-Seedance-2.6-flash", kind: "video", vendor: "ByteDance", workspace: "business", updatedAt: "2026-12-31",
+    tagline: k("先試節奏，再補聲音。"), blurb: k("貼上參考圖，待 SIRAYA 登錄後再生成。支援 480p、720p、1080p 及 MP4、MOV。可單獨參照音訊。加入參照影片時請用自動秒數。"),
+    bestFor: [k("角色動作")], notFor: [k("4K 輸出")],
+    sourceUrl: "https://docs.siraya.ai/docs/api-reference/generative-model-api/Seedance/",
+    faqs: [{ question: k("可以帶多少參考素材？"), answer: k("混合參照最多 20 個，圖片 10 張、影片 5 段、音訊 5 段。首尾幀模式只用兩張圖片。") }] },
   { slug: "seedance-2-6", id: "SIRAYA-Seedance-2.6", kind: "video", vendor: "ByteDance", workspace: "business", updatedAt: "2026-12-21",
     tagline: k("用 4K 拍出單鏡頭的細節。"), blurb: k("選擇 720p、1080p 或 4K，指定 4–30 秒。先寫主體動作，再指定運鏡。可搭配首尾幀、混合參考、影片編輯或延伸。"),
     bestFor: [k("高解析度品牌主視覺")], notFor: [k("480p 草稿")],

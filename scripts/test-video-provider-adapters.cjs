@@ -10,7 +10,7 @@ global.fetch=async(url,init)=>{calls++;wire=JSON.parse(init.body);lastKey=init.h
 async function check(name,fn){calls=monitoring=0;wire=null;await fn();count++;console.log('PASS '+name)}
 (async()=>{
  const {studioVideoPayload}=load('lib/studioVideo.ts');
- for (const model of ['SIRAYA-Seedance-2.6','kling-4.5-preview','magi-2','happywan-prime','gemini-omni-1.1-flash-preview']) {
+ for (const model of ['SIRAYA-Seedance-2.6-flash','SIRAYA-Seedance-2.6','kling-4.5-preview','magi-2','happywan-prime','gemini-omni-1.1-flash-preview']) {
    await check(model+' retail frames reach the monitored endpoint unchanged',async()=>{
      const body={model,prompt:'A paper city',seconds:6,resolution:'1080p',generate_audio:true};
      const frames=['a','b'].map(id=>({type:'image',url:'https://example.org/'+id+'.png'}));

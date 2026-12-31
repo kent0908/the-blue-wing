@@ -4,8 +4,8 @@ import { buildBusinessSeedancePayload, getSeedanceCapability } from "./businessS
 // Paid, fixed-duration modes only. The two studios share the wire format,
 // never credentials, asset ownership, billing or reference resolution.
 export function studioVideo(id?: string | null) {
-  if (id === "SIRAYA-Seedance-2.6" || id === "NSFW-Seedance-2.6") {
-    const seedance = getSeedanceCapability(id)!;
+  const seedance = getSeedanceCapability(id);
+  if (seedance?.version === "2.6") {
     return { ...seedance, family: "seedance26" as const, maxReferenceImages: seedance.references.image, promptMaxChars: 12000 };
   }
   if (id === "gemini-omni-1.1-flash-preview" || id === "kling-4.5-preview" || id === "magi-2" || id === "happywan" || id === "happywan-prime")

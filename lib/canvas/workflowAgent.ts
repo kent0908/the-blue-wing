@@ -12,7 +12,7 @@ export type PlannerCatalog = { text: string[]; image: Choice[]; video: Choice[] 
 export const PLAN_TOKENS = 2400;
 const planners = ["gpt-4.1-mini","gemini-3.1-flash-lite","gemini-3.5-flash-lite","deepseek-v4.1-flash","deepseek-v4.1-flash-economy","gpt-4.1"];
 const imageIds = ["gpt-image-2.6-flare","gpt-image-2.6-sunburst","gpt-image-2.5-sunburst","gpt-image-2","gemini-3.1-flash-image","gemini-nano-banana-3","gemini-3-pro-image","Dola-Seedream-5.5","Dola-Seedream-5.0-pro","ByteDance-Seedream-4.5","ByteDance-Seedream-4.0"];
-const videoIds = ["SIRAYA-Seedance-2.0-mini","SIRAYA-Seedance-2.6","kling-4.5-preview","magi-2","SIRAYA-Seedance-2.5","SIRAYA-Seedance-2.0","happywan","happywan-prime"];
+const videoIds = ["SIRAYA-Seedance-2.0-mini","SIRAYA-Seedance-2.6","SIRAYA-Seedance-2.6-flash","kling-4.5-preview","magi-2","SIRAYA-Seedance-2.5","SIRAYA-Seedance-2.0","happywan","happywan-prime"];
 // Only models that can take both a prompt and an image on this workspace's canvas.
 export function plannerCatalog(models: Model[], business?: BusinessModel[]): PlannerCatalog {
   const allowed = (id:string,kind:string) => models.some(m=>m.modality===kind && m.id===id && m.available!==false && !m.nsfw);

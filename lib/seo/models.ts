@@ -37,6 +37,9 @@ export interface ModelPage {
 const D = "2026-09-15";
 
 export const MODEL_PAGES: ModelPage[] = [
+  { slug: "seedance-2-6-flash-studio", id: "SIRAYA-Seedance-2.6-flash", kind: "video", vendor: "ByteDance", updatedAt: "2026-12-31", businessSlug: "seedance-2-6-flash",
+    tagline: k("從一個動作試拍。"), blurb: k("選 480p 試拍，確認節奏後可改用 720p 或 1080p。指定 4–30 秒，輸入文字、設定首尾幀，或加入最多 10 張參考圖。"),
+    bestFor: [k("角色動作")], notFor: [k("影片參照"), k("4K 輸出")] },
   { slug: "seedance-2-6-studio", id: "SIRAYA-Seedance-2.6", kind: "video", vendor: "ByteDance", updatedAt: "2026-12-22", businessSlug: "seedance-2-6",
     tagline: k("把風留在畫面裡。"), blurb: k("用 4K 拍一個慢推鏡頭。先寫光線落在哪裡，再寫衣角、樹葉或水面怎麼動。"),
     bestFor: [k("角色動作")], notFor: [k("影片參照")] },
@@ -128,16 +131,6 @@ export const MODEL_PAGES: ModelPage[] = [
     blurb: k("把環境聲、音效或對白寫進場景描述，探索有聲片段的氛圍。人物與鏡頭要求仍需在成片後逐一檢視。"),
     bestFor: [k("有聲短片、需要環境音或對白"), k("寫實電影感畫面"), k("4K 成品")],
     notFor: [k("需要參考圖維持角色一致"), k("首尾幀控制")] },
-  { slug: "happyhorse-1-1-t2v", id: "happyhorse-1.1-t2v", kind: "video", vendor: "Happyhorse", updatedAt: D,
-    tagline: k("從文字裡，找到動作的輪廓。"),
-    blurb: k("適合以文字描述場景、人物動作與畫風，探索不同的動態表現。"),
-    bestFor: [k("風格化、動畫感的短片"), k("純文字描述出片")],
-    notFor: [k("參考素材與首尾幀")] },
-  { slug: "happyhorse-1-1-i2v", id: "happyhorse-1.1-i2v", kind: "video", vendor: "Happyhorse", updatedAt: D,
-    tagline: k("讓插畫中的風，開始吹動。"),
-    blurb: k("以單張圖片作為起點，安排細微動態或鏡頭移動，延伸原本的構圖。"),
-    bestFor: [k("插畫、海報動態化"), k("產品圖轉短影音")],
-    notFor: [k("多張參考圖"), k("純文字描述（請用 t2v）")] },
   { slug: "kling-2-5-turbo", id: "kling-2.5-turbo", kind: "video", vendor: "Kling", updatedAt: "2026-10-19",
     tagline: k("把靜止的一幕，帶進下一秒。"),
     blurb: k("用文字或首尾畫面安排 5 秒、10 秒的無聲短片，適合插畫動態與鏡頭試稿。"),

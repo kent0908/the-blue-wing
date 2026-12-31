@@ -85,7 +85,7 @@ export function supportsVideoRefInput(modelId: string | null | undefined): boole
 }
 
 export function supportsSeedanceNativeAudio(modelId: string | null | undefined): boolean {
-  return /^siraya-seedance-2\.(?:0(?:-fast|-mini)?|5)$/i.test(modelId ?? "");
+  return /^siraya-seedance-2\.(?:0(?:-fast|-mini)?|5|6-flash)$/i.test(modelId ?? "");
 }
 
 export function isWanVideo(modelId: string | null | undefined): boolean {
@@ -116,7 +116,6 @@ export function videoResolutionsForModel(modelId: string | null | undefined): re
   if (/seedance-2\.0-(mini|fast)(?:-|$)/.test(id)) return ["480p", "720p"];
   if (/seedance-2\.0(?:-\d+)?$/.test(id)) return ["480p", "720p", "1080p", "4k"];
   if (/seedance-1\.(0|5)-pro(?:-fast)?(?:-\d+)?$/.test(id)) return ["480p", "720p", "1080p"];
-  if (/happyhorse-1\.1-(t2v|i2v|r2v)$/.test(id)) return ["480p", "720p", "1080p"];
   if (id === "veo-3.1-generate-001") return ["720p", "1080p", "4k"];
   return [];
 }
