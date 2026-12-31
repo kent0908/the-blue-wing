@@ -233,6 +233,10 @@ await test('Seedance rejects the same linked asset twice and previews only its o
   const readsBefore=blobReads;
   await rejected(helper.resolveBusinessUploadSources(7,account,credential,[init.upload.id],false,undefined,16,[id]),'duplicate_seedance_reference');
   assert.equal(blobReads,readsBefore);
+  const canvas=await helper.resolveBusinessUploadSources(7,account,credential,[init.upload.id],false,undefined,16,[],ownKey);
+  assert.deepEqual(canvas,[{type:'image',url:'asset://'+id}]);
+  const generic=await helper.resolveBusinessUploadSources(7,account,credential,[init.upload.id],false);
+  assert.ok(generic[0].url.startsWith('https://'));
   assert.equal(await helper.businessRegisteredImagePreview(7,account,rotated,id,new AbortController().signal),null);
   assert.equal(await helper.businessRegisteredImagePreview(8,account,credential,id,new AbortController().signal),null);
   const preview=await helper.businessRegisteredImagePreview(7,account,credential,id,new AbortController().signal);

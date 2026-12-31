@@ -136,6 +136,26 @@ const rejects = (fn, code = 'invalid_reference') => assert.rejects(fn, error => 
     reply = async () => json({ isSuccess: false, data: { apiKey: OWN_KEY, url: 'https://secret.invalid' } });
     await rejects(() => assets.resolveBusinessProviderAssets([{ id: 'a-1', type: 'image' }], { apiKey: OWN_KEY }), 'business_asset_unavailable');
   });
+  await test('only accept the exact SIRAYA console bucket with its own signing format', async () => {
+    const host = 'smr-prod-console-assets.s3.ap-southeast-1.amazonaws.com';
+    const metadataFetch = global.fetch;
+    let reads = 0;
+    global.fetch = async (input, init) => {
+      if (new URL(input).hostname === 'console-api.siraya.ai') return metadataFetch(input, init);
+      reads++;
+      assert.equal(init.redirect, 'error');
+      assert.equal(init.headers.Authorization, undefined);
+      return new Response('JPG', { headers: { 'content-type': 'image/jpeg', 'content-length': '3' } });
+    };
+    for(const url of ['https://'+host+'/a.jpg?X-Tos-Signature=test','https://'+host+'.invalid/a.jpg?X-Amz-Signature=test',
+        'https://'+host+'/a.jpg?X-Amz-Signature=test']){
+      reply = async () => json({ isSuccess:true, data:{ ...row('a-1'), url } });
+      const response = await getPreview();
+      if(url==='https://'+host+'/a.jpg?X-Amz-Signature=test')assert.equal(await response.text(),'JPG');
+      else assert.equal(response.status,404);
+    }
+    assert.equal(reads,1);
+  });
   await test('registered video streams only its authorized byte range without exposing credentials', async () => {
     const host = 'ark-media-asset-ap-southeast-1.tos-ap-southeast-1.volces.com';
     const signed = `https://${host}/123/movie.mp4?X-Tos-Signature=secret-fixture`;

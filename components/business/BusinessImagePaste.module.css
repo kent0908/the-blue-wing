@@ -1,0 +1,17 @@
+.tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;flex:1 1 240px;color:#ced7dc;font-size:12px}
+.tools input[hidden]{display:none}
+.tools button{border:1px solid #475762;border-radius:8px;background:#202c35;padding:6px 12px;min-height:36px;font-size:13px;color:#e4f4ff;cursor:pointer}
+.tools button:hover{background:#324654}
+.tools button:disabled{opacity:.55}
+.tools small{flex:1 1 150px;font-size:12px;color:#b4c4cd;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:640px){.tools button{min-height:44px}.tools small{flex-basis:110px}}
+.watch{padding:8px 12px;color:#d7ecff;border:1px solid #455867;border-radius:8px;font-size:13px;background:#1a2935;white-space:nowrap;cursor:pointer}
+.watch:disabled{opacity:.65;cursor:default}
+dialog.overview{width:min(1100px,96vw);max-height:94dvh;padding:16px;overflow:auto;background:#101419;color:#eee}
+.cinema{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,26%);gap:14px;margin:14px 0}
+.cinema video{width:100%;height:55dvh;object-fit:contain;background:#000;margin-bottom:10px}
+.cinema nav{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:60dvh}
+.cinema nav button{background:#20252a;color:#ccc;text-align:left;white-space:normal;padding:12px;border-radius:8px;overflow-wrap:anywhere}
+.cinema nav button[aria-pressed=true]{background:#c9e5ff;color:#122337}
+.cinema nav button:disabled{opacity:.55}
+@media(max-width:680px){.cinema{grid-template-columns:1fr}.cinema video{height:36dvh}.cinema nav{max-height:24dvh}.watch{min-height:44px}}

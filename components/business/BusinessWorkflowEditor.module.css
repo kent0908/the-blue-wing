@@ -60,3 +60,8 @@
   .actions { flex-direction: column-reverse; }
   .actions .button { width: 100%; }
 }
+.stills {display:grid;gap:8px;max-height:380px;overflow:auto;overscroll-behavior:contain}
+.stills .source {position:relative;display:grid;gap:4px;min-width:0;padding-bottom:4px}
+.stills .source img {width:100%;height:auto;max-height:225px;background:#101418;object-fit:contain;border-radius:6px}
+.stills .source span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.stills .source button {position:absolute;right:3px;top:3px;background:#0c1016dd;color:#fff;border-radius:9px}

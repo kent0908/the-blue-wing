@@ -1,6 +1,7 @@
 "use client";
 import { isNewModel, newestFirst } from "@/lib/modelNew";
 import { promptReviewCopy } from "@/lib/i18n/businessPromptReview";
+import BusinessImagePaste from "./BusinessImagePaste";
 import BusinessSetupProgress from "./BusinessSetupProgress";
 import { studioDesignCopy } from "@/lib/i18n/studioDesign";
 
@@ -89,6 +90,7 @@ export default function BusinessWorkspace() {
   const [keySaving, setKeySaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [referencePickerOpen, setReferencePickerOpen] = useState(false);
+  const [pasting,setPasting]=useState(false);
   const [referenceUploading, setReferenceUploading] = useState(false);
   const [models, setModels] = useState<BusinessModel[]>([]);
   const [unavailableModels, setUnavailableModels] = useState<BusinessUnavailableModel[]>([]);
@@ -567,7 +569,7 @@ export default function BusinessWorkspace() {
     return tag;
   }
   const requestConfirmation = (event: React.FormEvent) => {
-    event.preventDefault(); if (submitLock.current || unresolvedRequest.current || navigationPending || uncertain || !selected || !prompt.trim()) return;
+    event.preventDefault(); if (pasting || submitLock.current || unresolvedRequest.current || navigationPending || uncertain || !selected || !prompt.trim()) return;
     const wan3 = (selected.dedicatedVideo?.family === "wan3.0" || selected.dedicatedVideo?.family === "happywan" || selected.dedicatedVideo?.family === "magi2");
     const wanPersonal = selected.dedicatedVideo?.supportsPersonalReferences === true;
     if (prompt.length > (selected.promptMaxChars ?? 12000)) { setError(selected.dedicatedVideo?.family === "happywan" ? t.invalidRequest : wan3 ? dedicatedCopy.wan3PromptLimit : klingText.promptLimit); return; }
@@ -745,6 +747,20 @@ export default function BusinessWorkspace() {
     : seedanceAutoDuration ? -1 : selected?.secondsOptions?.length && !selected.secondsOptions.includes(seconds) ? selected.defaultSeconds ?? selected.secondsOptions[0] : Math.max(selected?.minSeconds ?? 2, Math.min(seconds, selected?.maxSeconds ?? 30));
   const supportsAudioAtResolution = !selected?.nativeAudioResolutions || selected.nativeAudioResolutions.includes(selectedResolution);
   const referenceLimit = selected?.seedance?.references.image ?? selected?.maxReferenceImages ?? 4;
+  const pasteCapacity=()=>{
+    if(!selected?.supportsReferences)return 0;
+    const current=assetIds.length+imageBusinessAssets.filter(asset=>asset.type==="image").length;
+    if(selected.seedance){
+      const mode=videoMode==="freestyle"||videoMode==="text-to-video"?"subject-reference":videoMode;
+      const limits=seedanceReferenceLimits(selected.seedance,mode);
+      return Math.min(limits.image-current-providerAssets.filter(a=>a.type==="image").length,limits.total-current-providerAssets.length);
+    }
+    const caps=selected.dedicatedVideo;
+    if(!caps)return referenceLimit-current;
+    if(caps.family==="kling4.5")return 2-current;
+    const multi=["wan3.0","happywan","magi2"].includes(caps.family)&&["freestyle","text-to-video"].includes(dedicatedOptions.mode);
+    return dedicatedImageLimit(multi?"subject-reference":dedicatedOptions.mode==="freestyle"?caps.capability:dedicatedOptions.mode,caps.maxReferenceImages)-current;
+  };
   const wanPersonal = selected?.dedicatedVideo?.supportsPersonalReferences === true;
   const selectedMentions: MentionCandidate[] = [
     ...assetIds.map(id => ({ key: `local:${id}`, localId: id, name: assets.find(item => item.id === id)?.name ?? `image_${id}`, type: "image" as const, src: `/api/assets/${id}/raw` })),
@@ -903,6 +919,13 @@ export default function BusinessWorkspace() {
               <button type="button" aria-haspopup="dialog" className={studio.addReference} onClick={() => { setError(""); setReferencePickerOpen(true); }}>
                 <span aria-hidden="true">＋</span><strong>{s.addReference}</strong><small>{s.uploadOrSelect}</small>
               </button>
+              {access.adultVerified&&<BusinessImagePaste key={selected.id} register={!!selected.seedance} disabled={submitting||referenceUploading||navigationPending||!!confirmation}
+                capacity={pasteCapacity()} onBusy={setPasting} onImage={item=>{
+                  if(pasteCapacity()<1)return false;
+                  setError("");setConfirmation(null);
+                  selectManagedAsset({id:item.providerId??"upload:"+item.uploadId,uploadId:item.uploadId,type:"image",status:"active",name:item.name,storageReady:true,providerReady:!!item.providerId},false);
+                  return true;
+                }}/>}
               {(kind === "image" || !selected.seedance && !selected.dedicatedVideo) && <div className={studio.selectedReferences} aria-label={s.selectedReferences}>
                 {[
                   ...assets.filter(asset => assetIds.includes(asset.id)).map(asset => ({ key: `local:${asset.id}`, src: asset.src, name: asset.name })),
@@ -964,7 +987,7 @@ export default function BusinessWorkspace() {
             </> : null}
             {seedanceAdaptive ? <p className={styles.note}>{d.adaptiveNotice}</p> : null}
             {selected?.supportsReferences && !selected.seedance && !selected.dedicatedVideo ? <details className={styles.promptDetails}><summary>{t.references} · {assetIds.length + imageBusinessAssets.length} / {referenceLimit}</summary><p className={styles.note}>{t.referenceText.replace("{n}", String(referenceLimit))}</p>{assets.length ? <div className={styles.assetGrid}>{assets.slice(0, 100).map(asset => <button type="button" key={asset.id} className={styles.asset} aria-pressed={assetIds.includes(asset.id)} title={assetIds.includes(asset.id) ? t.removeReference : t.selectReference} disabled={!assetIds.includes(asset.id) && assetIds.length + imageBusinessAssets.length >= referenceLimit} onClick={() => setAssetIds(current => current.includes(asset.id) ? current.filter(id => id !== asset.id) : [...current, asset.id])}><Image src={asset.src} alt={asset.name} loading="lazy" width={200} height={100} unoptimized /><span>{asset.name}</span></button>)}</div> : <p className={styles.note}>{t.noAssets}</p>}<button type="button" className={styles.small} onClick={() => chooseTab("assets")}>{operations.openAssets} ↗</button></details> : null}
-            {selected?.id === "minimax-h3" || selected?.id === "minimax-h3-max" ? <p className={styles.warning}>{selected.id === "minimax-h3" ? t.minimaxH3References : t.minimaxH3MaxReferences}</p> : null}<div className={studio.reviewActions}><p className={styles.note}>{t.providerBilling} · {t.noCredits}</p><button type="submit" className={styles.button} disabled={submitting || navigationPending || uncertain || !selected || !prompt.trim() || (selected.nsfw && !access.adultVerified)}>{submitting ? t.generating : t.generate} <span aria-hidden="true">↗</span></button></div>
+            {selected?.id === "minimax-h3" || selected?.id === "minimax-h3-max" ? <p className={styles.warning}>{selected.id === "minimax-h3" ? t.minimaxH3References : t.minimaxH3MaxReferences}</p> : null}<div className={studio.reviewActions}><p className={styles.note}>{t.providerBilling} · {t.noCredits}</p><button type="submit" className={styles.button} disabled={pasting || submitting || navigationPending || uncertain || !selected || !prompt.trim() || (selected.nsfw && !access.adultVerified)}>{submitting ? t.generating : t.generate} <span aria-hidden="true">↗</span></button></div>
           </form>}
           {selected?.nsfw && !access.adultVerified ? <BusinessAdultDeclaration copy={t} onVerified={refreshAccess} /> : null}
         </div></> : <BusinessCollection jobs={jobs} refreshing={historyLoading} onRefresh={() => void loadHistory(true)} onReuse={reusePrompt} onJobUpdated={syncUpdatedJob} />}

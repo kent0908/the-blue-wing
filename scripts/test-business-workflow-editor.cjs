@@ -72,6 +72,7 @@ await test('static wrapper contract gives the absolute-node canvas a definite he
 const jsx=(type,props,key)=>({type,props:props??{},key});const flatten=value=>value==null||typeof value==='boolean'?[]:Array.isArray(value)?value.flatMap(flatten):typeof value==='object'?[value,...flatten(value.props?.children)]:[value];
 const CanvasMarker=function CanvasMarker(){};let hookIndex=0,wrapperState={},observedEffects=[];
 const mockImports={
+  'next/image':()=>null,'@/lib/businessPasteImage':{uploadOriginal(){throw Error('Render cannot upload');}},
   '@/lib/canvas/businessAppNodes':{appNodes:()=>[]},'@/lib/i18n/businessExtras':{extras:{'zh-Hant':{nodes:'應用節點'}}},'@/lib/i18n/businessApps':{appCopy:{}},
   '@/lib/modelNew':loadPure('lib/modelNew.ts'),
   '@/lib/i18n/businessPromptReview':{promptReviewCopy:()=>({notice:'Review'})},

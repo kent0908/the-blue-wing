@@ -229,7 +229,7 @@ async function normalizedParameters(kind: BusinessKind, parameters: Record<strin
     const local = assetIds?.length ? await createBusinessReferenceUrls(userId, accountId, credential.id, assetIds, model.nsfw) : [];
     const constraints = { minSide: 300, maxBytes: 30 * 1024 * 1024 - 1, mimeTypes: ["image/png", "image/jpeg", "image/webp"] };
     const sourceImageLimit = model.seedance.references.image;
-    const originals = ownUploads.length ? await resolveBusinessUploadSources(userId, accountId, credential.id, ownUploads, model.nsfw, constraints, sourceImageLimit, providerAssets.map(asset => asset.id)) : [];
+    const originals = ownUploads.length ? await resolveBusinessUploadSources(userId, accountId, credential.id, ownUploads, model.nsfw, constraints, sourceImageLimit, providerAssets.map(asset => asset.id), credential.apiKey) : [];
     const generated = generatedIds.length ? await resolveBusinessGeneratedImageSources(userId, accountId, credential.id, generatedIds, model.nsfw, { ...constraints, minAspectRatio: 0.4, maxAspectRatio: 2.5 }, sourceImageLimit) : [];
     const registered = providerAssets.length ? await resolveBusinessProviderAssets(providerAssets, { apiKey: credential.apiKey }) : [];
     if (local.length !== (assetIds?.length ?? 0) || originals.length !== ownUploads.length || generated.length !== generatedIds.length || registered.length !== providerAssets.length) fail("invalid_reference");

@@ -114,7 +114,7 @@ function context() {
     videoMode: 'video-edit', providerAssets: [{id:'old-video',type:'video'}], referenceOrder: ['local:71','provider:old-video','local:72'], outputFormat: 'mov', seed: '123', imageCount:3, imageQuality:'high', imageNegative:'old', imageBusinessAssets:[{id:'old-b',uploadId:'fixture-old-upload'}], selectionContext:{current:'video:previous-model'},
     restoredContext:{current:null}, apiKey: 'fixture-unsaved-value', prompt: 'A paper garden opens.', error: 'old-error', notice: 'old-notice',
     confirmation: { clientRequestId: 'fixture-stale-confirmation' }, submitLock: { current: false },
-    uncertain: true, unresolvedRequest: { current: 'fixture-original-request' }, navigationPending: false,
+    uncertain: true, unresolvedRequest: { current: 'fixture-original-request' }, navigationPending: false, pasting:false,
     dedicatedOptions:{mode:'first-last-frame',watermark:true,seed:'77',negativePrompt:'old-negative',promptExtend:true},
     DEFAULT_BUSINESS_DEDICATED_VIDEO_OPTIONS:{mode:'freestyle',watermark:false,seed:'',negativePrompt:'',promptExtend:false},
     d:businessSeedanceCopy('zh-Hant'), seedanceReferenceIssue:seedance.seedanceReferenceIssue, seedanceReferenceLimits:seedance.seedanceReferenceLimits, seedanceReferenceMessage,

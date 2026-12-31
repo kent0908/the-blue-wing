@@ -7,7 +7,8 @@ import { isNewModel, newestFirst } from "@/lib/modelNew";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { upload } from "@vercel/blob/client";
+import Image from "next/image";
+import { uploadOriginal } from "@/lib/businessPasteImage";
 import { useLocale, useTr } from "@/lib/i18n/client";
 import { businessWorkflowsCopy } from "@/lib/i18n/businessWorkflows";
 import BusinessWorkflowReview, { type WorkflowReviewNode } from "./BusinessWorkflowReview";
@@ -37,10 +38,12 @@ function NodeFields({ node, models, onChange, hidePrompt = false }: { node: Canv
   const promptLimit = selected?.dedicatedVideo?.cjkPromptMaxChars && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(String(node.data.prompt ?? "")) ? selected.dedicatedVideo.cjkPromptMaxChars : selected?.promptMaxChars ?? 12000;
   const field = (label: string, content: React.ReactNode) => <label className={styles.field}>{label}{content}</label>;
   if (node.type === "loadImage") return <div className={styles.fields}>
-    <button type="button" className={styles.button} onClick={() => setPicking(true)}>{t.choose}</button>
-    <p className={styles.hint}>{t.sourceHint}</p>
-    <p className={styles.hint}>{items.length} / 16 · {t.sourceLimit}</p>
-    {items.length ? items.map(item => <div className={styles.source} key={item.uploadId}><span>{item.name}</span><button type="button" title={t.remove} aria-label={`${t.remove}: ${item.name}`} onClick={() => onChange({ businessItems: items.filter(source => source.uploadId !== item.uploadId), items: [] })}>×</button></div>) : <p>{t.none}</p>}
+    {items.length?<div className={styles.stills}>{items.map((item,index)=><div className={styles.source} key={item.uploadId}>
+      <a target="_blank" rel="noopener noreferrer" title={item.name} href={item.src}><Image unoptimized src={item.src} width={260} height={200} alt={item.name}/></a>
+      <span title={item.name}>{index+1} · {item.name}</span>
+      <button type="button" title={t.remove} aria-label={`${t.remove}: ${item.name}`} onClick={() => onChange({ businessItems: items.filter(source => source.uploadId !== item.uploadId), items: [] })}>×</button>
+    </div>)}</div>:<p className={styles.hint}>{t.sourceHint}</p>}
+    <button type="button" className={styles.button} title={t.sourceLimit} onClick={() => setPicking(true)}>{t.choose} · {items.length}/16</button>
     {picking && <BusinessDialog title={t.references} onClose={() => setPicking(false)}>
       <BusinessAssets imageOnly compact selectedIds={items.map(item => item.uploadId)} canSelect={asset => items.some(item => item.uploadId === asset.uploadId) || items.length < 16} onDeleted={({scope,id}) => {
         if (scope === "upload" && items.some(item => item.uploadId === id)) onChange({ businessItems: items.filter(item => item.uploadId !== id), items: [] });
@@ -138,19 +141,13 @@ export default function BusinessWorkflowEditor({ id }: { id: string }) {
       const blob = await (await fetch(data, { signal })).blob();
       if (!["image/jpeg", "image/png"].includes(blob.type)) throw new Error(t.captureUploadFailed);
       const file = new File([blob], blob.type === "image/jpeg" ? "canvas-capture.jpg" : "canvas-capture.png", { type: blob.type });
-      const headers = { "Content-Type": "application/json" };
-      const initialize = await fetch("/api/business/provider-assets/upload", { method: "POST", headers, body: JSON.stringify({ action: "initialize", clientRequestId: crypto.randomUUID(), name: file.name, contentType: file.type, size: file.size }), signal });
-      const init = await initialize.json();
-      if (!initialize.ok || !init.upload?.id || !init.pathname) throw new Error(t.captureUploadFailed);
-      await upload(init.pathname, file, { access: "private", handleUploadUrl: "/api/business/provider-assets/upload", contentType: file.type, clientPayload: JSON.stringify({ uploadId: init.upload.id }), abortSignal: signal });
-      const complete = await fetch("/api/business/provider-assets/upload", { method: "POST", headers, body: JSON.stringify({ action: "complete", uploadId: init.upload.id, originalOnly: true }), signal });
-      if (!complete.ok) throw new Error(t.captureUploadFailed);
-      const saved = await complete.json();
-      if (!saved.upload?.storageReady) throw new Error(t.captureUploadFailed);
-      return { uploadId: init.upload.id, src: `/api/business/provider-assets/uploads/${init.upload.id}/preview` };
+      try { return await uploadOriginal(file,signal); }
+      catch { throw new Error(t.captureUploadFailed); }
     };
     return {
       kind: "business", apiBasePath: "/api/business/workflows", backHref: "/business?tab=workflows", backLabel: t.back, billingNotice: t.billing, initialView: "canvas",
+      pasteImages:workspace.access.adultVerified && workspace.access.keyConfigured,
+      registerPaste:id=>models.some(model=>model.id===id&&!!model.seedance),
       appNodes:workspace.access.adultVerified?appNodes(locale,models):undefined,appTitle:extras[locale].nodes,
       allowedNodeTypes: ["text", "loadImage", "image", "video", "director3d"], videoModels: models.filter(model => model.modality === "video").map(model => ({ id: model.id, name: model.displayName })),
       defaultNodeData: type => {

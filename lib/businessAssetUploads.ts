@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { sql } from "./db";
 import { BusinessError, getBusinessCredential } from "./business";
 import { SITE_URL } from "./seo/site";
-import { BusinessProviderAssetSubmitError, deleteBusinessProviderAsset, getBusinessProviderAsset, registerBusinessProviderFile, type BusinessProviderAsset, type BusinessProviderAssetType } from "./businessProviderAssets";
+import { BusinessProviderAssetSubmitError, deleteBusinessProviderAsset, getBusinessProviderAsset, registerBusinessProviderFile, resolveBusinessProviderAssets, type BusinessProviderAsset, type BusinessProviderAssetType } from "./businessProviderAssets";
 import { isAdultVerified, type AdultGateUser } from "./adultGate";
 import { SEEDANCE_25_REFERENCE_LIMITS } from "./businessSeedance";
 import { WAN3_MAX_REFERENCE_AUDIO, WAN3_MAX_REFERENCE_VIDEOS } from "./businessWan3";
@@ -329,7 +329,7 @@ export async function businessRegisteredImagePreview(userId: number | string, ac
 }
 
 /** Generic image models receive only server-created HTTPS grants, never asset:// IDs. */
-export async function resolveBusinessUploadSources(userId: number | string, accountId: string, credentialId: string, uploadIds: string[], nsfw: boolean, constraints?: BusinessImageSourceConstraints, maxImages = 16, registeredIds: readonly string[] = []): Promise<{ type: "image"; url: string }[]> {
+export async function resolveBusinessUploadSources(userId: number | string, accountId: string, credentialId: string, uploadIds: string[], nsfw: boolean, constraints?: BusinessImageSourceConstraints, maxImages = 16, registeredIds: readonly string[] = [], seedanceKey?: string): Promise<{ type: "image"; url: string }[]> {
   userId = safeUserId(userId, "invalid_reference");
   if (!UUID.test(accountId) || !UUID.test(credentialId) || typeof nsfw !== "boolean" ||
     !Number.isSafeInteger(maxImages) || maxImages < 1 || maxImages > SEEDANCE_25_REFERENCE_LIMITS.image ||
@@ -349,7 +349,16 @@ export async function resolveBusinessUploadSources(userId: number | string, acco
   // bytes/ETag before the caller reserves any billable image generation.
   try{for(const id of uploadIds){const row=map.get(id)!;if(await verifyStoredUpload(row,constraints)!==row.blob_etag)fail("invalid_reference");}}
   catch{fail("invalid_reference");}
-  return uploadIds.map(id=>({type:"image",url:sourceUrl(map.get(id)!,credentialId,nsfw)}));
+  // Canvas nodes persist upload IDs only. Resolve their linked provider assets under the current key.
+  const providerUrls = new Map<string,string>();
+  if(seedanceKey){
+    const linked = rows.filter(row=>row.provider_asset_id && row.credential_id===credentialId);
+    if(linked.length){
+      const refs = await resolveBusinessProviderAssets(linked.map(row=>({id:row.provider_asset_id!,type:"image"})),{apiKey:seedanceKey});
+      linked.forEach((row,index)=>providerUrls.set(row.id,refs[index].url));
+    }
+  }
+  return uploadIds.map(id=>({type:"image",url:providerUrls.get(id)??sourceUrl(map.get(id)!,credentialId,nsfw)}));
 }
 
 /** Cookie-free fetch for SIRAYA only. The opaque short-lived grant is never sent to the browser. */

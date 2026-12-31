@@ -1,5 +1,8 @@
 "use client";
 import Image from "next/image";
+import BusinessImagePaste from "../business/BusinessImagePaste";
+import BusinessVideoOverview from "../business/BusinessVideoOverview";
+import type {BusinessCanvasImageItem} from "@/lib/canvas/types";
 import DirectorBoard from "./DirectorBoard";
 import { invalidateChanged, orderedShots, plannedShotRun, storyParagraphs } from "@/lib/canvas/storyboard";
 import { OFFICIAL_CHARACTERS, officialCharacter } from "@/lib/canvas/officialCharacters";
@@ -105,6 +108,8 @@ export default function CanvasEditor({
   const [leaveHref, setLeaveHref] = useState<string | null>(null);
   const leaveDialog = useRef<HTMLDialogElement>(null);
   const [saveState] = useState(() => { const state = new CanvasSaveState(initialVersion); if (initialGraph.nodes.some(n => n.status === "running")) state.edit(); return state; });
+  const [importing,setImporting]=useState(false);
+  const pasteTarget=useRef<string|null>(null);
   const [runLock] = useState(() => new CanvasRunLock());
   const runController = useRef<AbortController | null>(null);
   const [runConfirmation, setRunConfirmation] = useState<string | null>(null);
@@ -171,10 +176,10 @@ export default function CanvasEditor({
   }, [runLock, commitGraph]);
   useEffect(() => {
     const guard = (e: BeforeUnloadEvent) => {
-      if (saveState.dirty || saveState.saving || runLock.busy) { e.preventDefault(); e.returnValue = ""; }
+      if (saveState.dirty || saveState.saving || runLock.busy || runLock.uploading) { e.preventDefault(); e.returnValue = ""; }
     };
     const leave = (e: MouseEvent) => {
-      if (!(saveState.dirty || saveState.saving || runLock.busy)) return;
+      if (!(saveState.dirty || saveState.saving || runLock.busy || runLock.uploading)) return;
       if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       const link = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
       if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download") || link.href === location.href) return;
@@ -331,7 +336,7 @@ export default function CanvasEditor({
   /* ---- save ---- */
   const apiBasePath = runtime?.apiBasePath ?? "/api/canvas";
   const save = useCallback(async () => {
-    if (saveState.saving || runLock.busy) return false;
+    if (saveState.saving || runLock.busy || runLock.uploading) return false;
     if (business && !saveState.dirty) return true;
     const currentName = nameRef.current;
     const snapshot = { name: business ? currentName.trim() : currentName, graph: graphRef.current };
@@ -490,12 +495,16 @@ export default function CanvasEditor({
   useEffect(() => {
     if (view !== "canvas" || initiallyFitted.current || !graphRef.current.nodes.length || portOffsets.size < graphRef.current.nodes.length) return;
     const frame = requestAnimationFrame(() => {
-      if ((containerRef.current?.clientWidth ?? 1000) < 640) focusNode(graphRef.current.nodes[0].id);
+      if ((containerRef.current?.clientWidth ?? 1000) < 640) {
+        focusNode(graphRef.current.nodes[0].id);
+        // Centering a shot is not an instruction to attach the next pasted image to it.
+        if(runtime?.pasteImages)setSelectedNode(null);
+      }
       else fitCanvas();
       initiallyFitted.current = true;
     });
     return () => cancelAnimationFrame(frame);
-  }, [view, portOffsets, fitCanvas, focusNode]);
+  }, [view, portOffsets, fitCanvas, focusNode,runtime?.pasteImages]);
   useEffect(() => {
     const element = containerRef.current;
     if (!element || view !== "canvas") return;
@@ -549,6 +558,38 @@ export default function CanvasEditor({
   const deleteEdge = (id: string) => { mutate(current => ({ ...current, edges: current.edges.filter(edge => edge.id !== id) })); setSelectedEdge(null); setConnectionMessage(connectionCopy.removed); };
   const saveStatus = runningAll ? "running" : saving ? "saving" : saveError ? "failed" : dirty ? "dirty" : "saved";
   const saveLabel = runningAll ? tr(business ? "執行中…" : "執行中，請勿關閉") : saving ? tr("儲存中…") : business && saveError ? workspaceCopy.saveFailed : dirty ? tr("尚未儲存") : tr("已儲存");
+  const registerPastedImage = runtime?.registerPaste && (
+    graph.nodes.some(node=>node.type==="video" && runtime.registerPaste?.(node.data.model)) ||
+    (graph.nodes.every(node=>node.type==="loadImage") && runtime.registerPaste(runtime.defaultNodeData("video").model))
+  );
+  const attachImage=(item:BusinessCanvasImageItem,point?:{x:number;y:number})=>{
+    const current=graphRef.current,box=containerRef.current?.getBoundingClientRect();
+    if(!box||runLock.busy||view!=="canvas")return false;
+    const target=current.nodes.find(node=>node.id===pasteTarget.current);
+    if(target?.type==="loadImage"&&!target.output){
+      const items=(target.data.businessItems??[]) as BusinessCanvasImageItem[];
+      if(items.length>=16)return false;
+      updateNodeData(target.id,{businessItems:[...items,item],items:[]});
+      return true;
+    }
+    if(current.nodes.length>=200)return false;
+    const auto=target&&(target.type==="video"||target.type==="image")&&!target.output&&target.data.studioApp!=="image2"&&
+      !current.edges.some(e=>e.toNode===target.id&&e.toPort==="image");
+    const pos=auto?{x:target.x-NODE_WIDTH-90,y:target.y}:point?toWorld(point.x,point.y):toWorld(box.left+32,box.top+42);
+    for(let n=0;n<200&&current.nodes.some(node=>Math.abs(node.y-pos.y)<340&&node.x<pos.x+NODE_WIDTH+24&&node.x+(node.width??NODE_WIDTH)+24>pos.x);n++){
+      pos.x+=auto?-(NODE_WIDTH+48):NODE_WIDTH+48;
+    }
+    const source:CanvasNode={id:newId("node"),type:"loadImage",...pos,status:"idle",data:{items:[],businessItems:[item],title:item.name}};
+    mutate(g=>({...g,nodes:[...g.nodes,source],edges:auto?[...g.edges,{id:newId("edge"),fromNode:source.id,fromPort:"out",toNode:target.id,toPort:"image"}]:g.edges}));
+    if(auto)pasteTarget.current=source.id;
+    cancelConnection();setSelectedNode(null);setSelectedEdge(null);
+    const left=pos.x*zoomRef.current+panRef.current.x,top=pos.y*zoomRef.current+panRef.current.y;
+    if(left<0||left+NODE_WIDTH*zoomRef.current>box.width||top<0||top+180>box.height){
+      const next={x:24-pos.x*zoomRef.current,y:32-pos.y*zoomRef.current};
+      panRef.current=next;setPan(next);
+    }
+    return true;
+  };
   const closePalette = () => { setAddMenuOpen(false); addMenuButton.current?.focus(); };
   const closeLeave = () => { leaveDialog.current?.close(); setLeaveHref(null); };
   const exitWorkflow = (href: string) => { closeLeave(); router.push(href); };
@@ -606,10 +647,10 @@ export default function CanvasEditor({
             exportDraft();
           }}>{tr("匯出草稿")}</button></div></details>
           {!business && <button type="button" onClick={save} disabled={saving || runningAll} className={workspaceStyles.button}>{tr("儲存")}</button>}
-          <button type="button" onClick={runAll} disabled={runningAll || saving || graph.nodes.length===0} className={business ? workspaceStyles.button : workspaceStyles.primary}>
+          <button type="button" onClick={runAll} disabled={importing || runningAll || saving || graph.nodes.length===0} className={business ? workspaceStyles.button : workspaceStyles.primary}>
             <IconPlay className="h-3.5 w-3.5"/>{business ? workspaceCopy.run : runningAll ? tr("執行中…") : tr("全部執行")}
           </button>
-          {business && <button type="button" onClick={save} disabled={saving || runningAll} aria-keyshortcuts="Control+S Meta+S" className={`${workspaceStyles.primary} ${workspaceStyles.saveButton}`}>{tr("儲存")}</button>}
+          {business && <button type="button" onClick={save} disabled={importing || saving || runningAll} aria-keyshortcuts="Control+S Meta+S" className={`${workspaceStyles.primary} ${workspaceStyles.saveButton}`}>{tr("儲存")}</button>}
         </div>
       </div>
 
@@ -626,6 +667,14 @@ export default function CanvasEditor({
         </div>
       </dialog>}
 
+      {runtime?.pasteImages&&view==="canvas"&&<div className={workspaceStyles.importRow}>
+        <BusinessImagePaste canvas register={registerPastedImage} capacity={Math.max(0,200-graph.nodes.length)} disabled={runningAll||saving}
+          onBusy={value=>{
+            if(value)pasteTarget.current=document.activeElement?.closest("[data-canvas-node]")?.getAttribute("data-canvas-node")??selectedNode;
+            runLock.uploading=value;setImporting(value);
+          }} onImage={({name,uploadId,src},point)=>attachImage({name,uploadId,src},point)}/>
+        <BusinessVideoOverview shots={orderedShots(graph)} focus={focusNode}/>
+      </div>}
       {runtime ? <div className={workspaceStyles.billing}>{runtime.billingNotice}</div> : <div className={workspaceStyles.billing}>
         <button type="button" onClick={() => setCostDetails(v => !v)} aria-expanded={costDetails} className="text-left">
           {tr("全部執行：約")} {totalCredits === null ? tr("費率未設定") : tr("{n} 點", { n: totalCredits })}　{selectedNode && tr("選取節點含上游：約 {n}　", { n: selectedCredits === null ? tr("費率未設定") : tr("{n} 點", { n: selectedCredits }) })}{costDetails ? tr("收合明細 ▴") : tr("查看點數明細 ▾")}
@@ -924,6 +973,7 @@ function NodeCard({
 
       {/* body */}
       <div className={workspaceStyles.nodeBody} onPointerDown={(e) => e.stopPropagation()}>
+        {settingsOverride!==undefined&&node.output?.kind==="video"&&<video src={node.output.url} controls playsInline preload="metadata" className="mb-2 max-h-72 w-full rounded-lg bg-black object-contain"/>}
         {settingsOverride !== undefined ? settingsOverride : <>
         {node.type === "text" && (
           <textarea
@@ -1153,7 +1203,7 @@ function NodeCard({
             ))}
           </div>
         )}
-        {node.output?.kind === "video" && (
+        {settingsOverride===undefined && node.output?.kind === "video" && (
           <video src={node.output.url} controls disablePictureInPicture disableRemotePlayback className="w-full rounded-lg border border-[#2c2c2c]" />
         )}
         {node.output?.kind === "text" && (node.type !== "text" || !!node.data.studioApp) && (

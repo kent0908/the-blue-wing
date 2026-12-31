@@ -19,9 +19,10 @@ export class CanvasSaveState {
   }
 }
 export class CanvasRunLock {
+  uploading = false;
   busy = false;
   async run(task: () => Promise<void>) {
-    if (this.busy) return false;
+    if (this.busy || this.uploading) return false;
     this.busy = true;
     try { await task(); return true; } finally { this.busy = false; }
   }
