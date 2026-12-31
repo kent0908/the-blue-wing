@@ -59,7 +59,10 @@ export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canS
   const [files,setFiles]=useState<File[]>([]);
   const [consent,setConsent]=useState(false);
   const [progress,setProgress]=useState(0);
-  const [stage,setStage]=useState<"uploading"|"registering"|"converting">("uploading");
+  const [stage,setStage]=useState<"uploading"|"registering"|"converting"|"checkAudio">("uploading");
+  const [failedFile,setFailedFile]=useState("");
+  const audioInput=useRef<HTMLInputElement|null>(null);
+  const pendingPanel=useRef<HTMLDetailsElement|null>(null);
   const [fileName,setFileName]=useState("");
   const [error,setError]=useState("");
   const [catalogError,setCatalogError]=useState("");
@@ -125,31 +128,51 @@ export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canS
     return()=>{active=false;};
   },[loadConfig,loadCatalog]);
 
-  function queueFiles(values:File[]){
-    if(uploadLock.current||!config?.directUpload||!values.length)return;
+  function queueFiles(values:File[],retry=false){
+    if(uploadLock.current||refreshingId||!config?.directUpload||!values.length)return;
+    setFailedFile("");setNotice("");
     if(values.length>6){setError("too_many_files");return;}
     const normalized=values.map(typedFile);
-    if(normalized.some(file=>!config?.types[file.type]||file.size<=0||file.size>config.types[file.type].maxBytes)){setError("business_asset_upload_invalid");return;}
+    for (const file of normalized) {
+      const audio=file.type.startsWith("audio/")||/\.(mp3|wav)$/i.test(file.name);
+      const rule=config.types[audio?"audio/mpeg":file.type];
+      if(!rule||file.size<=0||file.size>rule.maxBytes||retry&&!audio){
+        setFailedFile(file.name);
+        setError(rule&&file.size>rule.maxBytes?"business_asset_upload_too_large":audio||retry?"audio_format_invalid":"business_asset_upload_invalid");return;
+      }
+    }
     if(imageOnly&&normalized.some(file=>!["image/jpeg","image/png","image/webp"].includes(file.type))){setError("business_asset_upload_invalid");return;}
-    setFiles(normalized);setConsent(false);setError("");setNotice("");
+    setFiles(normalized);setConsent(false);setError("");setNotice(retry?t.audioNew:"");
+    if(retry)input.current?.parentElement?.scrollIntoView({block:"nearest"});
   }
   function rememberUpload(value:UploadRecord){setUploads(previous=>[value,...previous.filter(item=>item.id!==value.id)].slice(0,60));}
   async function apiUpload(body:Record<string,unknown>){
-    const response=await fetch("/api/business/provider-assets/upload",{method:"POST",headers:HEADERS,body:JSON.stringify(body)});
+    const response=await fetch("/api/business/provider-assets/upload",{method:"POST",headers:HEADERS,body:JSON.stringify(body),signal:AbortSignal.timeout(125_000)});
     const value=await response.json().catch(()=>null);
     if(!response.ok)throw new Error(value?.error?.code??"business_asset_upload_invalid");
     return value;
   }
   async function uploadFiles(){
-    if(uploadLock.current||!files.length||!consent||!config?.directUpload)return;
+    if(uploadLock.current||refreshingId||!files.length||!consent||!config?.directUpload)return;
+    setFailedFile("");
+    let current:UploadRecord|undefined;
+    let currentName="";
     uploadLock.current=true;setUploading(true);onUploading?.(true);setError("");setNotice("");
     let started=0;
     let interrupted=false;
     try{
       for(const original of files){
         if(!alive.current)break;
+        current=undefined;currentName=original.name;
         setFileName(original.name);setProgress(0);setStage("uploading");
         let file=original;
+        if(!imageOnly&&(original.type.startsWith("audio/")||/\.(mp3|wav)$/i.test(original.name))){
+          setStage("checkAudio");
+          const {inspectUploadAudio,audioFilename}=await import("@/lib/wanReferenceVideo");
+          const audio=await inspectUploadAudio(original,wanReferences);
+          file=new File([original],audioFilename(original.name,audio.type),{type:audio.type});
+          setFileName(file.name);
+        }
         if(wanReferences&&file.type==="image/gif"){
           setStage("converting");
           file=await (await import("@/lib/wanGifToMp4")).wanGifToMp4(file);
@@ -165,9 +188,11 @@ export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canS
         const clientRequestId=fileRequests.current.get(original)??crypto.randomUUID();
         fileRequests.current.set(original,clientRequestId);
         const initialized=await apiUpload({action:"initialize",clientRequestId,name:file.name.slice(0,120),contentType:file.type,size:file.size});
+        current=initialized.upload;
         if(alive.current)rememberUpload(initialized.upload);
-        await upload(initialized.pathname,file,{access:"private",handleUploadUrl:"/api/business/provider-assets/upload",contentType:file.type,multipart:file.size>8*1024*1024,clientPayload:JSON.stringify({uploadId:initialized.upload.id}),onUploadProgress:event=>{if(alive.current)setProgress(event.percentage);}});
-        started++;
+        if(current?.type==="audio")started++;
+        await upload(initialized.pathname,file,{access:"private",handleUploadUrl:"/api/business/provider-assets/upload",contentType:file.type,multipart:file.size>8*1024*1024,clientPayload:JSON.stringify({uploadId:initialized.upload.id}),...(current?.type==="audio"?{abortSignal:AbortSignal.timeout(180_000)}:{}),onUploadProgress:event=>{if(alive.current)setProgress(event.percentage);}});
+        if(current?.type!=="audio")started++;
         if(alive.current)setStage("registering");
         const completed=await apiUpload({action:"complete",uploadId:initialized.upload.id,...originalParameters});
         if(!alive.current)break;
@@ -176,7 +201,17 @@ export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canS
         if(completed.upload.status==="failed"){setError(completed.upload.errorCode??"business_asset_upload_rejected");interrupted=true;break;}
       }
       if(alive.current&&!interrupted)setNotice(t.uploadFinished);
-    }catch(error){if(alive.current)setError(error instanceof Error&&/^[a-z_]{1,64}$/.test(error.message)?error.message:"business_asset_upload_uncertain");}
+    }catch(error){
+      interrupted=true;
+      if(alive.current){
+        const code=error instanceof Error&&/^[a-z_]{1,64}$/.test(error.message)?error.message:current?.type==="audio"?"audio_interrupted":"business_asset_upload_uncertain";
+        setFailedFile(currentName);setError(code);
+        if(current?.type==="audio"){
+          rememberUpload({...current,errorCode:code});
+          if(pendingPanel.current)pendingPanel.current.open=true;
+        }
+      }
+    }
     finally{
       uploadLock.current=false;
       onUploading?.(false);
@@ -197,10 +232,21 @@ export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canS
     }
   }
   async function recoverUpload(item:UploadRecord){
-    if(refreshingId)return;setRefreshingId(item.id);setError("");setNotice("");
-    try{const value=await apiUpload({action:"complete",uploadId:item.id,...originalParameters});rememberUpload(value.upload);if(["created","unknown","registering"].includes(value.upload.status))setError("business_asset_upload_uncertain");else if(value.upload.status==="failed")setError(value.upload.errorCode??"business_asset_upload_rejected");else{setNotice(t.uploadFinished);void loadCatalog(1,committed.current);}onChanged?.();}
-    catch(error){setError(error instanceof Error?error.message:"business_asset_upload_uncertain");}
-    finally{setRefreshingId("");}
+    if(refreshingId||uploadLock.current)return;
+    uploadLock.current=true;setRefreshingId(item.id);setError("");setNotice("");setFailedFile("");
+    const audio=item.type==="audio"&&["created","expired"].includes(item.status);
+    try{
+      const value=await apiUpload(audio?{action:"recoverAudio",uploadId:item.id,wanOriginal:wanReferences}:{action:"complete",uploadId:item.id,...originalParameters});
+      rememberUpload(value.upload);
+      if(["created","unknown","registering"].includes(value.upload.status))setError("business_asset_upload_uncertain");
+      else if(value.upload.status==="failed")setError(value.upload.errorCode??"business_asset_upload_rejected");
+      else{setNotice(t.uploadFinished);void loadCatalog(1,committed.current);}
+      onChanged?.();
+    }catch(error){
+      const code=error instanceof Error&&/^[a-z_]{1,64}$/.test(error.message)?error.message:audio?"audio_interrupted":"business_asset_upload_uncertain";
+      if(audio)rememberUpload({...item,errorCode:code});
+      setError(code);setFailedFile(item.name);
+    }finally{uploadLock.current=false;setRefreshingId("");}
   }
   async function registerMedia(asset:BusinessAssetRecord){
     if(uploadLock.current||!asset.uploadId||!onSelect)return;
@@ -281,7 +327,7 @@ export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canS
     .filter(asset=>(type==="all"||asset.type===type)&&(!imageOnly||asset.type==="image")&&(status==="all"||asset.status===status||(imageOnly||wanReferences)&&asset.storageReady&&status==="active")&&(!appliedQuery||asset.name.toLowerCase().includes(appliedQuery.toLowerCase())));
   const statusText=(value:string)=>value==="active"?t.active:value==="processing"||value==="registering"?t.processing:value==="created"?t.created:value==="expired"?t.expiredStatus:value==="unknown"?t.unknown:t.failed;
   const accept=Object.keys(config?.types??{}).filter(mime=>!imageOnly||["image/jpeg","image/png","image/webp"].includes(mime)).join(",");
-  const pendingUploads=uploads.filter(item=>["created","registering","unknown","expired"].includes(item.status)||item.status==="failed"&&!item.storageReady);
+  const pendingUploads=uploads.filter(item=>["created","registering","unknown","expired"].includes(item.status)||item.status==="failed"&&(!item.storageReady||item.type==="audio"));
   const canDelete=!refreshingId&&!uploading&&!deleting;
 
   return <section className={`${styles.assets} ${compact?styles.compact:""}`} aria-label={t.title}>
@@ -289,6 +335,7 @@ export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canS
       <div className={styles.uploadToolbar}>
         <div><strong>{t.upload}</strong><p className={styles.note}>{wanReferences?t.wanFormats:imageOnly?t.imageLimits:t.limits}</p></div>
         <input ref={input} type="file" hidden multiple accept={accept} disabled={uploading||!config?.directUpload} onChange={event=>{queueFiles(Array.from(event.target.files??[]));event.target.value="";}}/>
+        <input ref={audioInput} type="file" hidden accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" onChange={event=>{queueFiles(Array.from(event.target.files??[]),true);event.target.value="";}}/>
         <button type="button" className={files.length?styles.small:styles.primary} disabled={uploading||!config?.directUpload} onClick={()=>input.current?.click()}>{!config&&!configError?t.loading:files.length?t.replaceFiles:t.choose}</button>
       </div>
       {(configError||config&&!config.directUpload)&&<p className={styles.warning} role="alert">{configError?businessAssetsError(t,configError):t.storageUnavailable} <button type="button" className={styles.textButton} onClick={()=>void Promise.all([loadConfig(),loadCatalog()])}>{t.refresh}</button></p>}
@@ -303,15 +350,23 @@ export default function BusinessAssets({extraAction,onSelect,selectedIds=[],canS
       {uploading&&<div className={styles.uploadProgress} role="status"><span>{fileName}</span><progress aria-label={t.progress} max={100} value={stage==="registering"?100:progress}/></div>}
       <details className={styles.help}><summary>{t.uploadHelp}</summary><p>{imageOnly?t.originalImageFormats:t.formats} {t.noGeneration}</p>{!originalOnly&&<p>{t.providerNotice}</p>}</details>
     </div>
-    {error&&<p className={styles.error} role="alert">{error==="too_many_files"?t.tooMany:businessAssetsError(t,error)}{error==="credential_required"&&<> <a href="/business?tab=key">{t.keyLink} ↗</a></>}</p>}
+    {error&&<p className={styles.error} role="alert">{failedFile&&<strong>{failedFile} · </strong>}{error==="too_many_files"?t.tooMany:businessAssetsError(t,error)}{error==="credential_required"&&<> <a href="/business?tab=key">{t.keyLink} ↗</a></>}</p>}
     {notice&&<p className={styles.success} role="status">{notice}</p>}
-    {!!pendingUploads.length&&<details className={styles.recent}><summary>{t.pendingTitle} · {pendingUploads.length}</summary><ul>{pendingUploads.map(item=><li key={item.id}>
-      <span>{item.name}<small>{statusText(item.status)}</small></span>
+    {!!pendingUploads.length&&<details ref={pendingPanel} className={styles.recent}><summary>{t.pendingTitle} · {pendingUploads.length}</summary><ul>{pendingUploads.map(item=>{
+      const audio=item.type==="audio";
+      const resumable=audio&&["created","expired"].includes(item.status);
+      const reason=item.errorCode==="business_asset_upload_expired"&&resumable?undefined:item.errorCode;
+      return <li key={item.id}>
+      <span>{item.name}<small>{resumable?t.audioPending:statusText(item.status)}</small>
+        {audio&&reason&&<small className={styles.audioError}>{reason==="business_asset_upload_missing"?t.audioMissing:businessAssetsError(t,reason)}</small>}
+        {resumable&&<small>{wanReferences?t.resumePrivate:t.resumeNote}</small>}
+      </span>
       <div className={styles.assetActions}>
-        {item.status!=="failed"&&item.status!=="expired"&&<button type="button" className={styles.small} disabled={!!refreshingId||uploading} onClick={()=>void recoverUpload(item)}>{refreshingId===item.id?t.loading:t.recover}</button>}
+        {(resumable||item.status!=="failed"&&item.status!=="expired")&&<button type="button" className={styles.small} disabled={!canDelete} onClick={()=>void recoverUpload(item)}>{refreshingId===item.id?t.loading:resumable?t.recoverAudio:t.recover}</button>}
+        {!imageOnly&&audio&&(resumable||item.status==="failed")&&<button type="button" className={styles.small} disabled={!canDelete||!config?.directUpload||!!files.length} onClick={()=>audioInput.current?.click()}>{t.retryAudio}</button>}
         {item.status!=="registering"&&<button type="button" className={styles.deleteAsset} disabled={!canDelete} onClick={()=>askDelete({scope:"upload",id:item.id,name:item.name,pending:true})}>{t.deleteUpload}</button>}
       </div>
-    </li>)}</ul></details>}
+    </li>})}</ul></details>}
     <div className={styles.libraryHeader}>
       <div className={styles.types} role="group" aria-label={t.source}>{(imageOnly?["image"]:["all","image","video","audio"]).map(value=><button type="button" key={value} aria-pressed={type===value} onClick={()=>{setType(value);void loadCatalog(1,{type:value,status,name:query});}}>{t[value as "all"|"image"|"video"|"audio"]}</button>)}</div>
       <button type="button" className={styles.textButton} disabled={loading||uploading||!!refreshingId} onClick={()=>{void loadConfig();void loadCatalog();}}>{loading?t.loading:t.refresh}</button>

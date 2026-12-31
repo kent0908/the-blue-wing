@@ -1,6 +1,6 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { del, get, head } from "@vercel/blob";
+import { BlobNotFoundError, del, get, head } from "@vercel/blob";
 import { businessPreviewResponse } from "./businessAssetPreview";
 import sharp from "sharp";
 import { sql } from "./db";
@@ -10,7 +10,7 @@ import { BusinessProviderAssetSubmitError, deleteBusinessProviderAsset, getBusin
 import { isAdultVerified, type AdultGateUser } from "./adultGate";
 import { SEEDANCE_25_REFERENCE_LIMITS } from "./businessSeedance";
 import { WAN3_MAX_REFERENCE_AUDIO, WAN3_MAX_REFERENCE_VIDEOS } from "./businessWan3";
-import { inspectWanReferenceAudio, inspectWanReferenceVideo } from "./wanReferenceVideo";
+import { audioFilename, inspectUploadAudio, inspectWanReferenceVideo } from "./wanReferenceVideo";
 
 const MiB = 1024 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -50,7 +50,7 @@ export function publicBusinessUpload(row: UploadRow) {
   const expired = row.status === "created" && new Date(row.expires_at).getTime() <= Date.now();
   return { id: row.id, uploadId: row.id, name: row.filename, type: row.media_type, status: expired ? "expired" : row.status, storageReady: !!row.blob_etag,
     ...(row.provider_asset_id ? { asset: { id: row.provider_asset_id, uploadId: row.id, storageReady: !!row.blob_etag, name: row.filename, type: row.media_type, status: row.status } } : {}),
-    ...(expired ? { errorCode: "business_asset_upload_expired" } : row.error_code ? { errorCode: row.error_code } : {}), createdAt: new Date(row.created_at).toISOString() };
+    ...(row.error_code ? { errorCode: row.error_code } : expired ? { errorCode: "business_asset_upload_expired" } : {}), createdAt: new Date(row.created_at).toISOString() };
 }
 export async function listBusinessUploads(userId: number | string, accountId: string) {
   userId = safeUserId(userId);
@@ -63,7 +63,17 @@ async function currentCredential(userId: number | string, accountId: string) {
   return credential;
 }
 function validStoredPath(row: UploadRow): boolean {
+  // A legacy .mp3 key may hold a WAV. Only the detected metadata changes, never the private key.
+  if (row.media_type === "audio" && BUSINESS_UPLOAD_TYPES[row.content_type]?.type === "audio" && row.blob_etag) {
+    const base = `business-assets/${row.account_id}/${row.id}/source.`;
+    return row.pathname === base + "mp3" || row.pathname === base + "wav";
+  }
   return row.pathname === `business-assets/${row.account_id}/${row.id}/source.${BUSINESS_UPLOAD_TYPES[row.content_type]?.ext}`;
+}
+function matchesStorageMime(row: UploadRow, value: string) {
+  const mime = value.split(";")[0].trim().toLowerCase();
+  return mime === row.content_type || (row.media_type === "audio" &&
+    ["audio/mpeg","audio/mp3","audio/x-mp3","audio/wav","audio/wave","audio/x-wav","audio/vnd.wave","application/octet-stream"].includes(mime));
 }
 /** History restores private metadata only. Submit revalidates the actual stored bytes. */
 export async function reusableBusinessUploads(userId: number | string, accountId: string, ids: string[], includeMedia = false) {
@@ -208,8 +218,6 @@ function sniffMedia(bytes: Buffer, mime: string): boolean {
   if (mime === "image/jpeg") return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
   if (mime === "image/webp") return text.startsWith("RIFF") && text.slice(8) === "WEBP";
   if (mime === "image/gif") return text.startsWith("GIF87a") || text.startsWith("GIF89a");
-  if (mime === "audio/wav" || mime === "audio/x-wav") return text.startsWith("RIFF") && text.slice(8) === "WAVE";
-  if (mime === "audio/mpeg") return text.startsWith("ID3") || bytes[0] === 255 && (bytes[1] & 224) === 224;
   if (["video/mp4", "video/quicktime"].includes(mime)) return bytes.toString("ascii", 4, 8) === "ftyp" && bytes.readUInt32BE(0) >= 12;
   return false;
 }
@@ -219,12 +227,16 @@ async function verifyStoredUpload(row: UploadRow, constraints?: BusinessImageSou
   if (!validStoredPath(row)) fail();
   if(constraints&&(!constraints.mimeTypes.includes(row.content_type)||Number(row.expected_bytes)>constraints.maxBytes))fail("invalid_reference");
   let metadata: Awaited<ReturnType<typeof head>>;
-  try { metadata = await head(row.pathname); } catch { fail("business_asset_upload_missing", 404); }
-  if (metadata.pathname !== row.pathname || metadata.contentType.split(";")[0].toLowerCase() !== row.content_type || metadata.size !== Number(row.expected_bytes)) fail();
+  try { metadata = await head(row.pathname, { abortSignal: AbortSignal.timeout(20_000) }); } catch (error) {
+    if (row.media_type === "audio" && !(error instanceof BlobNotFoundError)) fail("audio_storage_unavailable",503);
+    fail("business_asset_upload_missing", 404);
+  }
+  if (metadata.pathname !== row.pathname || !matchesStorageMime(row, metadata.contentType) || metadata.size !== Number(row.expected_bytes))
+    fail(row.media_type === "audio" ? "audio_incomplete" : undefined);
   const blob = await get(row.pathname, { access: "private", useCache: false, abortSignal: AbortSignal.timeout(60_000) });
-  if (!blob || blob.statusCode !== 200 || blob.blob.pathname !== row.pathname || blob.blob.contentType.split(";")[0].toLowerCase() !== row.content_type || blob.blob.size !== Number(row.expected_bytes) || blob.blob.etag !== metadata.etag) {
+  if (!blob || blob.statusCode !== 200 || blob.blob.pathname !== row.pathname || !matchesStorageMime(row, blob.blob.contentType) || blob.blob.size !== Number(row.expected_bytes) || blob.blob.etag !== metadata.etag) {
     if(blob?.statusCode===200)await blob.stream.cancel().catch(()=>{});
-    fail();
+    fail(row.media_type === "audio" ? "audio_incomplete" : undefined);
   }
   const reader = blob.stream.getReader(), chunks: Uint8Array[] = [];
   let bytes = 0;
@@ -236,9 +248,21 @@ async function verifyStoredUpload(row: UploadRow, constraints?: BusinessImageSou
       chunks.push(next.value);
       // For video/audio, type and Blob size are checked here. The provider
       // processes the full codec/duration before returning an active asset.
-      if (row.media_type !== "image" && !media && !capture && bytes >= 64) break;
+      if (row.media_type === "video" && !media && !capture && bytes >= 64) break;
     }
     const prefix = Buffer.concat(chunks);
+    if (row.media_type === "audio") {
+      if (bytes !== Number(row.expected_bytes)) fail("audio_incomplete");
+      const audio = await inspectUploadAudio(new Blob([new Uint8Array(prefix)]), !!media).catch(error =>
+        fail(error.message === "wan_audio_invalid" ? "wan_audio_invalid" : "audio_format_invalid"));
+      if (media) media.duration = audio.duration;
+      if (!row.blob_etag) {
+        row.content_type = audio.type;
+        row.filename = audioFilename(row.filename, audio.type);
+      }
+      if (capture) capture.file = new Blob([new Uint8Array(prefix)], {type:audio.type});
+      return metadata.etag;
+    }
     if (!media && !sniffMedia(prefix, row.content_type)) fail();
     if (row.media_type === "image") {
       if (bytes !== Number(row.expected_bytes)) fail();
@@ -262,47 +286,54 @@ async function verifyStoredUpload(row: UploadRow, constraints?: BusinessImageSou
     if (media) {
       if (bytes !== Number(row.expected_bytes)) fail(`wan_${row.media_type}_invalid`);
       const data = new Uint8Array(prefix.buffer as ArrayBuffer, prefix.byteOffset, prefix.byteLength);
-      const inspect = row.media_type === "audio" ? inspectWanReferenceAudio : inspectWanReferenceVideo;
-      media.duration = await inspect(new Blob([data], { type: row.content_type }));
+      media.duration = await inspectWanReferenceVideo(new Blob([data], { type: row.content_type }));
     }
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
   return metadata.etag;
 }
 
 /** A completed Blob upload is verified before any provider registration POST. */
-export async function completeBusinessUpload(userId: number | string, accountId: string, id: string, originalOnly = false, registerMedia = false) {
+export async function completeBusinessUpload(userId: number | string, accountId: string, id: string, originalOnly = false, registerMedia = false, recoverAudio = false) {
   userId = safeUserId(userId);
   const row = await ownedUpload(userId, accountId, id);
   const credential = await currentCredential(userId, accountId);
   if (row.credential_id !== credential.id) fail("credential_changed", 409);
+  if (recoverAudio && (registerMedia || row.media_type !== "audio")) fail();
   if (registerMedia) {
     if (originalOnly || row.media_type === "image" || !row.blob_etag) fail("invalid_reference");
     if (row.provider_asset_id || row.status !== "active") return {upload:publicBusinessUpload(row)};
   } else if (row.status !== "created") return { upload: publicBusinessUpload(row) };
   if (originalOnly && row.content_type === "image/gif") fail();
   const wanMedia = originalOnly && row.media_type !== "image";
-  if (!registerMedia && new Date(row.expires_at).getTime() <= Date.now()) fail("business_asset_upload_expired", 409);
+  if (!registerMedia && !recoverAudio && new Date(row.expires_at).getTime() <= Date.now()) fail("business_asset_upload_expired", 409);
   let etag: string;
   const captured: { file?: Blob } = {};
   try { etag = await verifyStoredUpload(row, undefined, wanMedia ? {} : undefined, originalOnly ? undefined : captured); } catch (error) {
+    if (row.media_type === "audio" && row.status === "created") {
+      const code = error instanceof BusinessError ? error.code : "audio_storage_unavailable";
+      await sql.query(`update business_asset_uploads set error_code=$4,updated_at=now()
+        where id=$1 and user_id=$2 and account_id=$3 and status='created' and credential_id=$5`,
+        [id,userId,accountId,code,credential.id]);
+      if (!(error instanceof BusinessError)) fail(code,503);
+    }
     if (error instanceof BusinessError) throw error;
     fail(wanMedia ? `wan_${row.media_type}_invalid` : "business_asset_upload_invalid");
   }
   if (originalOnly) {
-    const saved = await sql.query<UploadRow>(`update business_asset_uploads t set status='active',blob_etag=$4,updated_at=now()
-      where t.id=$1 and t.user_id=$2 and t.account_id=$3 and t.status='created' and t.expires_at>now()
+    const saved = await sql.query<UploadRow>(`update business_asset_uploads t set status='active',blob_etag=$4,updated_at=now(),error_code=null,content_type=$6,filename=$7
+      where t.id=$1 and t.user_id=$2 and t.account_id=$3 and t.status='created' and (t.expires_at>now() or ($5::boolean and t.media_type='audio'))
       and exists(select 1 from business_accounts a join business_credentials c on c.account_id=a.id and c.user_id=a.user_id
-        where a.id=t.account_id and a.user_id=t.user_id and a.status='approved' and c.id=t.credential_id and c.is_active and c.revoked_at is null) returning t.*`, [id,userId,accountId,etag]);
+        where a.id=t.account_id and a.user_id=t.user_id and a.status='approved' and c.id=t.credential_id and c.is_active and c.revoked_at is null) returning t.*`, [id,userId,accountId,etag,recoverAudio,row.content_type,row.filename]);
     return { upload: publicBusinessUpload(saved.rows[0] ?? await ownedUpload(userId, accountId, id)) };
   }
   if (registerMedia && row.blob_etag !== etag) fail("invalid_reference");
   if (!captured.file) fail("business_asset_upload_missing", 404);
-  const claimed = await sql.query<UploadRow>(`update business_asset_uploads t set status='registering',blob_etag=$4,updated_at=now()
+  const claimed = await sql.query<UploadRow>(`update business_asset_uploads t set status='registering',blob_etag=$4,updated_at=now(),error_code=null,content_type=$7,filename=$8
     where t.id=$1 and t.user_id=$2 and t.account_id=$3 and t.provider_asset_id is null
-      and (not $5::boolean and t.status='created' and t.expires_at>now()
+      and (not $5::boolean and t.status='created' and (t.expires_at>now() or ($6::boolean and t.media_type='audio'))
         or $5::boolean and t.status='active' and t.media_type in ('video','audio') and t.blob_etag=$4)
     and exists(select 1 from business_accounts a join business_credentials c on c.account_id=a.id and c.user_id=a.user_id
-      where a.id=t.account_id and a.user_id=t.user_id and a.status='approved' and c.id=t.credential_id and c.is_active and c.revoked_at is null) returning t.*`, [id,userId,accountId,etag,registerMedia]);
+      where a.id=t.account_id and a.user_id=t.user_id and a.status='approved' and c.id=t.credential_id and c.is_active and c.revoked_at is null) returning t.*`, [id,userId,accountId,etag,registerMedia,recoverAudio,row.content_type,row.filename]);
   if (!claimed.rows[0]) return { upload: publicBusinessUpload(await ownedUpload(userId,accountId,id)) };
   try {
     const asset = await registerBusinessProviderFile({ file: captured.file, name: row.filename, type: row.media_type }, { apiKey: credential.apiKey });
@@ -442,7 +473,7 @@ export async function businessUploadPreviewResponse(userId:number|string,account
 async function storedBusinessAssetResponse(row:UploadRow,signal?:AbortSignal,preview=false):Promise<Response>{
   const abortSignal=signal?AbortSignal.any([signal,AbortSignal.timeout(120_000)]):AbortSignal.timeout(120_000);
   const blob=await get(row.pathname,{access:"private",useCache:false,abortSignal});
-  if(!blob||blob.statusCode!==200||blob.blob.pathname!==row.pathname||blob.blob.size!==Number(row.expected_bytes)||blob.blob.etag!==row.blob_etag||blob.blob.contentType.split(";")[0].toLowerCase()!==row.content_type){if(blob?.statusCode===200)await blob.stream.cancel().catch(()=>{});sourceMissing();}
+  if(!blob||blob.statusCode!==200||blob.blob.pathname!==row.pathname||blob.blob.size!==Number(row.expected_bytes)||blob.blob.etag!==row.blob_etag||!matchesStorageMime(row,blob.blob.contentType)){if(blob?.statusCode===200)await blob.stream.cancel().catch(()=>{});sourceMissing();}
   let received=0;
   const stream=blob.stream.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({
     transform(chunk,controller){received+=chunk.byteLength;if(received>Number(row.expected_bytes))throw new Error("invalid_asset_length");controller.enqueue(chunk);},

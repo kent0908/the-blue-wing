@@ -2,6 +2,18 @@ import type { Locale } from "./locale";
 import { simplifyChinese } from "./simplifyChinese";
 
 const zh = {
+  checkAudio: "檢查音訊中…",
+  recoverAudio: "恢復上傳",
+  retryAudio: "重新上傳",
+  resumeNote: "恢復時會驗證原檔並登錄到 SIRAYA。",
+  resumePrivate: "恢復時會驗證原檔並存入商務素材庫。",
+  audioPending: "上傳尚未確認",
+  audioFormat: "無法辨識音訊或檔案損壞。請匯出為 MP3 或 WAV 後重新上傳。",
+  audioIncomplete: "音檔不完整或格式資訊不符，請重新上傳。",
+  audioMissing: "找不到原音檔，請重新上傳。",
+  audioUnavailable: "暫時無法讀取原音檔，請稍後點「恢復上傳」。",
+  audioInterrupted: "傳輸中斷，請先恢復上傳。若找不到原檔，請重新上傳。",
+  audioNew: "請選擇音檔並確認上傳。舊紀錄會保留。",
   loadFailed: "素材服務讀取失敗，請重新整理後再試。",
   requestLimited: "操作太頻繁，請稍候再重新整理素材。",
   sessionExpired: "登入已過期，請重新登入後再試。",
@@ -49,6 +61,18 @@ const zh = {
 };
 export type BusinessAssetsCopy = { [K in keyof typeof zh]: string };
 const en: BusinessAssetsCopy = {
+  checkAudio: "Checking audio…",
+  recoverAudio: "Resume upload",
+  retryAudio: "Upload again",
+  resumeNote: "Resuming verifies the stored file and registers it with SIRAYA.",
+  resumePrivate: "Resuming verifies the stored file for your studio library.",
+  audioPending: "Upload unconfirmed",
+  audioFormat: "Unreadable audio. Export as MP3 or WAV and upload again.",
+  audioIncomplete: "Audio is incomplete or its file details do not match. Upload again.",
+  audioMissing: "No stored audio found. Upload again.",
+  audioUnavailable: "Cannot read the stored audio right now. Try Resume upload later.",
+  audioInterrupted: "Transfer interrupted. Resume first, then upload again if the file is missing.",
+  audioNew: "Choose an audio file and confirm. The old record will be kept.",
   loadFailed: "Could not load the asset service. Refresh and try again.",
   requestLimited: "Too many requests. Wait before refreshing the assets.",
   sessionExpired: "Your session expired. Sign in again.",
@@ -95,6 +119,18 @@ const en: BusinessAssetsCopy = {
   deleteBusy: "The upload is still processing. Refresh its status and try again.", deleteMissing: "Asset not found. Refresh the library.", deleteFailed: "Could not confirm deletion. Refresh the library and try again.",
 };
 const ja: BusinessAssetsCopy = {
+  checkAudio: "音声を確認中…",
+  recoverAudio: "アップロードを再開",
+  retryAudio: "再アップロード",
+  resumeNote: "保存した音声を検証して SIRAYA に登録します。",
+  resumePrivate: "保存した音声を検証して素材ライブラリに追加します。",
+  audioPending: "アップロード未確認",
+  audioFormat: "音声を読み取れません。MP3 または WAV で書き出して再アップロードしてください。",
+  audioIncomplete: "音声が不完全か、形式が一致しません。再アップロードしてください。",
+  audioMissing: "元の音声がありません。再アップロードしてください。",
+  audioUnavailable: "音声を一時的に読み取れません。後でもう一度再開してください。",
+  audioInterrupted: "転送が中断されました。まず再開し、音声がない場合は再アップロードしてください。",
+  audioNew: "音声を選び、アップロードを確認してください。元の記録は残ります。",
   loadFailed: "素材サービスを読み込めません。更新して再試行してください。",
   requestLimited: "リクエストが多すぎます。しばらく待ってから更新してください。",
   sessionExpired: "ログインの有効期限が切れました。再度ログインしてください。",
@@ -157,6 +193,10 @@ export function businessAssetsError(t: BusinessAssetsCopy, code?: string): strin
   if (code === "business_asset_delete_missing" || code === "not_found") return t.deleteMissing;
   if (code === "business_asset_delete_failed") return t.deleteFailed;
   if (code === "wan_video_invalid") return t.wanVideoInvalid;
+  if (code === "audio_format_invalid") return t.audioFormat;
+  if (code === "audio_incomplete") return t.audioIncomplete;
+  if (code === "audio_storage_unavailable") return t.audioUnavailable;
+  if (code === "audio_interrupted") return t.audioInterrupted;
   if (code === "wan_audio_invalid") return t.wanAudioInvalid;
   if (code === "wan_gif_unsupported") return t.wanGifUnsupported;
   if (code === "business_asset_upload_uncertain") return t.uncertain;

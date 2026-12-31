@@ -43,6 +43,9 @@ export async function POST(req: NextRequest) {
       });
       return businessJson(result);
     }
+    if (body.action === "recoverAudio" && typeof body.uploadId === "string" && typeof body.wanOriginal === "boolean" && Object.keys(body).length === 3) {
+      return businessJson(await completeBusinessUpload(auth.user.id, auth.account.id, body.uploadId, body.wanOriginal, false, true));
+    }
     if (body.action === "registerMedia" && Object.keys(body).length === 2 && typeof body.uploadId === "string") {
       return businessJson(await completeBusinessUpload(auth.user.id, auth.account.id, body.uploadId, false, true));
     }

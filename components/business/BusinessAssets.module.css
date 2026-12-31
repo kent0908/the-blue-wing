@@ -79,6 +79,10 @@
 .success { color: var(--asset-accent); }
 .error a { color: inherit; text-decoration: underline; }
 .recent { border-block: 1px solid var(--asset-line); margin: 16px 0; }
+.recent li { flex-wrap: wrap; padding-block: 10px; }
+.recent li > span { flex: 1 1 240px; }
+.recent .audioError { color: #ffa997; }
+.error { overflow-wrap: anywhere; }
 
 .libraryHeader { margin-bottom: 10px; }
 .types { display: flex; flex-wrap: wrap; gap: 3px; }

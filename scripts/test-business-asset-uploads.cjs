@@ -24,7 +24,8 @@ async function query(q,p=[]){
   if(q.includes('from business_asset_uploads where account_id=$1 and client_request_id=$2'))return{rows:[...rows.values()].filter(row=>row.account_id===p[0]&&row.client_request_id===p[1]).map(clone)};
   if(q.includes('from business_asset_uploads where user_id=$1 and account_id=$2 order by'))return{rows:[...rows.values()].filter(row=>Number(row.user_id)===p[0]&&row.account_id===p[1]).map(clone)};
   if(q.includes('credential_id=$3 and provider_asset_id=$4')&&q.startsWith('select'))return{rows:[...rows.values()].filter(row=>matches(row,p[0],p[1])&&row.credential_id===p[2]&&row.provider_asset_id===p[3]&&row.media_type==='image'&&row.blob_etag).map(clone)};
-  if(q.startsWith('update business_asset_uploads t set status=')){const row=rows.get(p[0]);if(!matches(row,p[1],p[2])||revoked||row.credential_id!==currentCredential||row.status!==(p[4]?'active':'created')||p[4]&&row.provider_asset_id)return{rows:[]};row.status=q.startsWith("update business_asset_uploads t set status='active'")?'active':'registering';row.blob_etag=p[3];return{rows:[clone(row)]};}
+  if(q.startsWith('update business_asset_uploads set error_code=')){const row=rows.get(p[0]);if(matches(row,p[1],p[2])&&row.status==='created'&&row.credential_id===p[4])row.error_code=p[3];return {rows:[]};}
+  if(q.startsWith('update business_asset_uploads t set status=')){const row=rows.get(p[0]);const original=q.includes("set status='active'");if(!matches(row,p[1],p[2])||revoked||row.credential_id!==currentCredential||row.status!==(!original&&p[4]?'active':'created')||row.provider_asset_id)return{rows:[]};row.status=q.startsWith("update business_asset_uploads t set status='active'")?'active':'registering';row.blob_etag=p[3];row.error_code=null;row.content_type=p[original?5:6];row.filename=p[original?6:7];return{rows:[clone(row)]};}
   if(q.startsWith('update business_asset_uploads set status=$2')){const row=rows.get(p[0]);if(!row)return{rows:[]};row.status=p[1];if(q.includes('provider_asset_id=$3')){row.provider_asset_id=p[2];row.error_code=null;}else row.error_code=p[2];return{rows:[clone(row)]};}
   if(q.startsWith('update business_asset_uploads set status=$4')){for(const row of rows.values())if(Number(row.user_id)===p[0]&&row.account_id===p[1]&&row.provider_asset_id===p[2]&&row.credential_id===p[4])row.status=p[3];return{rows:[]};}
   if(q.includes('t.id=any($3::uuid[])'))return{rows:live()&&p[3]===currentCredential?[...rows.values()].filter(row=>Number(row.user_id)===p[0]&&row.account_id===p[1]&&p[2].includes(row.id)).map(row=>({...clone(row),birth_date:adult?'1990-01-01':'2015-01-01',adult_confirmed_at:new Date().toISOString()})):[]};
@@ -44,8 +45,9 @@ const business={
   businessErrorResponse:(_req,error)=>json({error:{code:error.code??'unavailable',message:'Sanitized'}},error.status??503),
 };
 const blob={
+  BlobNotFoundError:require("@vercel/blob").BlobNotFoundError,
   del:async pathname=>{assert.match(pathname,/^business-assets\//);if(blobDeleteFailure)throw Error('unavailable');blobs.delete(pathname);},
-  head:async pathname=>{const item=blobs.get(pathname);if(!item)throw Error('missing');return{pathname,size:item.bytes.length,contentType:item.mime,etag:item.etag};},
+  head:async pathname=>{const item=blobs.get(pathname);if(!item)throw new blob.BlobNotFoundError();return{pathname,size:item.bytes.length,contentType:item.mime,etag:item.etag};},
   get:async(pathname,options)=>{
     assert.equal(options.access,'private');assert.equal(options.useCache,false);
     const item=blobs.get(pathname);if(!item)return null;
@@ -123,9 +125,63 @@ await test('PostgreSQL bigint session strings work through upload routes, previe
 await test('noncanonical and unsafe bigint IDs fail before storage, registration or source minting',async()=>{for(const id of['0','07',' 7','7 ','7.0','7e0','9007199254740992',9007199254740992,{},null,Infinity,-1]){await rejected(helper.initializeBusinessUpload(id,account,{action:'initialize',clientRequestId:uuid(1),name:'blue.png',contentType:'image/png',size:png.length}));await rejected(helper.resolveBusinessUploadSources(id,account,credential,[],false),'invalid_reference');}assert.equal(rows.size,0);assert.equal(blobReads,0);assert.equal(providerCalls,0);});
 await test('ownership, MIME, size, raw URL and pending limits fail before upload or provider calls',async()=>{for(const params of[{contentType:'text/html'},{size:30*1024*1024},{size:-1},{url:'https://evil.invalid'}])await rejected(initialize(1,params));for(let i=1;i<=12;i++)await initialize(i);await rejected(initialize(13),'business_asset_upload_limit');assert.equal(providerCalls,0);});
 await test('Blob client tokens pin the exact path, owner, MIME, size and never allow overwrite',async()=>{const init=await initialize();const options=await helper.businessUploadTokenOptions(7,account,init.pathname,JSON.stringify({uploadId:init.upload.id}));assert.deepEqual(options.allowedContentTypes,['image/png']);assert.equal(options.maximumSizeInBytes,png.length);assert.equal(options.allowOverwrite,false);assert.equal(options.addRandomSuffix,false);await rejected(helper.businessUploadTokenOptions(7,account,'assets/7/foreign',JSON.stringify({uploadId:init.upload.id})));await rejected(helper.businessUploadTokenOptions(99,account,init.pathname,JSON.stringify({uploadId:init.upload.id})));currentCredential=rotated;await rejected(helper.businessUploadTokenOptions(7,account,init.pathname,JSON.stringify({uploadId:init.upload.id})));});
+function wave(seconds) {
+  const size=Math.round(8000*seconds)*2, bytes=Buffer.alloc(size+44);
+  bytes.write('RIFF');bytes.writeUInt32LE(size+36,4);bytes.write('WAVEfmt ',8);bytes.writeUInt32LE(16,16);
+  bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(1,22);bytes.writeUInt32LE(8000,24);bytes.writeUInt32LE(16000,28);
+  bytes.writeUInt16LE(2,32);bytes.writeUInt16LE(16,34);bytes.write('data',36);bytes.writeUInt32LE(size,40);
+  return bytes;
+}
+function mp3(frames) {
+  const bytes=Buffer.alloc(frames*384);
+  for(let i=0;i<frames;i++)bytes.writeUInt32BE(0xfffb9400,i*384);
+  return bytes;
+}
+async function oldAudio(bytes, mime='audio/mp3') {
+  const init=await initialize(1,{name:'voice.mp3',contentType:'audio/mpeg',size:bytes.length});
+  store(init,bytes,mime);
+  const row=rows.get(init.upload.id);row.expires_at='2025-01-01';
+  return {row,recover:(wanOriginal=false)=>route.POST(request({action:'recoverAudio',uploadId:row.id,wanOriginal}))};
+}
+await test('expired audio resumes in-place, identifies WAV with MP3 labels, serves correct headers and extension',async()=>{
+  const {row,recover}=await oldAudio(wave(2));
+  await rejected(helper.completeBusinessUpload(7,account,row.id,true),'business_asset_upload_expired');
+  assert.equal((await recover(true)).status,200);
+  assert.equal(row.filename,'voice.wav');assert.equal(row.content_type,'audio/wav');
+  const [ref]=await helper.resolveBusinessWanMediaSources(7,account,credential,[row.id],true,'audio');
+  assert.equal(ref.duration,2);assert(ref.url.endsWith('.wav'));
+  const response=await helper.businessUploadSourceResponse(new URL(ref.url).pathname.split('/').at(-1));
+  assert.equal(response.headers.get('content-type'),'audio/wav');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),wave(2));assert.equal(providerCalls,0);
+});
+await test('MP3 15.024s frame padding resolves to 15s while long MP3, short or long WAV and corrupt audio save reasons',async()=>{
+  const {row,recover}=await oldAudio(mp3(626));
+  assert.equal((await recover(true)).status,200);
+  const [ref]=await helper.resolveBusinessWanMediaSources(7,account,credential,[row.id],true,'audio');
+  assert.equal(ref.duration,15);
+  for(const bytes of [mp3(630),wave(15.01),wave(.9),Buffer.alloc(300)]){
+    reset();const old=await oldAudio(bytes);const result=await old.recover(true);
+    assert.equal(result.status,400);
+    const code=bytes.length===300?'audio_format_invalid':'wan_audio_invalid';
+    assert.equal((await result.json()).error.code,code);
+    assert.equal((await helper.listBusinessUploads(7,account))[0].errorCode,code);
+    assert.equal(providerCalls,0);
+  }
+});
+await test('lost audio, retries, ownership and duplicate recovery protect registration',async()=>{
+  const {row,recover}=await oldAudio(mp3(840));const saved=blobs.get(row.pathname);
+  blobs.delete(row.pathname);assert.equal((await recover()).status,404);assert.equal(row.error_code,'business_asset_upload_missing');
+  blobs.set(row.pathname,{...saved,bytes:saved.bytes.subarray(1)});assert.equal((await recover()).status,400);assert.equal(row.error_code,'audio_incomplete');
+  blobs.set(row.pathname,saved);authUserId=8;assert.equal((await recover()).status,404);
+  authUserId=7;currentCredential=rotated;assert.equal((await recover()).status,409);currentCredential=credential;
+  assert.equal(providerCalls,0);await Promise.all([recover(),recover()]);
+  assert.equal(providerCalls,1);assert.equal(row.error_code,null);assert.equal(row.status,'processing');
+  const other=await initialize(2);
+  assert.equal((await route.POST(request({action:'recoverAudio',uploadId:other.upload.id,wanOriginal:false}))).status,400);
+});
 await test('Seedance registers old video and audio originals once, regardless of reservation expiry',async()=>{
   for(const [n,mime,name] of [[1,'video/mp4','old.mp4'],[2,'audio/wav','old.wav']]) {
-    const bytes=Buffer.alloc(128);if(n===1){bytes.writeUInt32BE(24,0);bytes.write('ftypisom',4)}else{bytes.write('RIFF',0);bytes.write('WAVE',8)}
+    const bytes=n===1?Buffer.alloc(128):wave(2);if(n===1){bytes.writeUInt32BE(24,0);bytes.write('ftypisom',4)}else{bytes.write('RIFF',0);bytes.write('WAVE',8)}
     const init=await initialize(n,{name,contentType:mime,size:bytes.length});store(init,bytes,mime);
     const row=rows.get(init.upload.id);Object.assign(row,{status:'active',blob_etag:'etag-fixture',expires_at:'2026-01-01'});
     const register=()=>route.POST(request({action:'registerMedia',uploadId:init.upload.id}));
